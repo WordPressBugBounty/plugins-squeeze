@@ -121,7 +121,7 @@ class SqueezeHelpers extends SqueezeInit {
             return $cached;
         }
         global $wpdb;
-        $row = $wpdb->get_row( $wpdb->prepare( "SELECT\n\t\t\t\t\tCOALESCE( SUM( CAST( before_meta.meta_value AS UNSIGNED ) ), 0 ) AS size_before,\n\t\t\t\t\tCOALESCE( SUM( CAST( after_meta.meta_value AS UNSIGNED ) ), 0 ) AS size_after,\n\t\t\t\t\tCOUNT( DISTINCT before_meta.post_id ) AS image_count\n\t\t\t\tFROM {$wpdb->postmeta} before_meta\n\t\t\t\tINNER JOIN {$wpdb->postmeta} after_meta\n\t\t\t\t\tON before_meta.post_id = after_meta.post_id\n\t\t\t\tWHERE before_meta.meta_key = %s\n\t\t\t\t\tAND after_meta.meta_key = %s", self::META_SIZE_BEFORE, self::META_SIZE_AFTER ), ARRAY_A );
+        $row = $wpdb->get_row( $wpdb->prepare( "SELECT\r\n\t\t\t\t\tCOALESCE( SUM( CAST( before_meta.meta_value AS UNSIGNED ) ), 0 ) AS size_before,\r\n\t\t\t\t\tCOALESCE( SUM( CAST( after_meta.meta_value AS UNSIGNED ) ), 0 ) AS size_after,\r\n\t\t\t\t\tCOUNT( DISTINCT before_meta.post_id ) AS image_count\r\n\t\t\t\tFROM {$wpdb->postmeta} before_meta\r\n\t\t\t\tINNER JOIN {$wpdb->postmeta} after_meta\r\n\t\t\t\t\tON before_meta.post_id = after_meta.post_id\r\n\t\t\t\tWHERE before_meta.meta_key = %s\r\n\t\t\t\t\tAND after_meta.meta_key = %s", self::META_SIZE_BEFORE, self::META_SIZE_AFTER ), ARRAY_A );
         $result = array(
             'before' => (int) ($row['size_before'] ?? 0),
             'after'  => (int) ($row['size_after'] ?? 0),
@@ -529,9 +529,9 @@ class SqueezeHelpers extends SqueezeInit {
         $dir_rel = str_replace( '\\', '/', dirname( $relative ) );
         if ( $dir_rel === '.' || $dir_rel === '' ) {
             $like = $wpdb->esc_like( $basename );
-            $candidates = $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta}\n\t\t\t\t\t WHERE meta_key = '_wp_attached_file'\n\t\t\t\t\t   AND ( meta_value = %s OR meta_value LIKE %s )", $basename, '%/' . $like ) );
+            $candidates = $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta}\r\n\t\t\t\t\t WHERE meta_key = '_wp_attached_file'\r\n\t\t\t\t\t   AND ( meta_value = %s OR meta_value LIKE %s )", $basename, '%/' . $like ) );
         } else {
-            $candidates = $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta}\n\t\t\t\t\t WHERE meta_key = '_wp_attached_file'\n\t\t\t\t\t   AND meta_value LIKE %s", $wpdb->esc_like( $dir_rel . '/' ) . '%' ) );
+            $candidates = $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta}\r\n\t\t\t\t\t WHERE meta_key = '_wp_attached_file'\r\n\t\t\t\t\t   AND meta_value LIKE %s", $wpdb->esc_like( $dir_rel . '/' ) . '%' ) );
         }
         foreach ( (array) $candidates as $candidate_id ) {
             $candidate_id = (int) $candidate_id;

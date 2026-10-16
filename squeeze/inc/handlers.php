@@ -114,6 +114,9 @@ class SqueezeHandlers extends SqueezeInit {
         if ( $attach_id <= 0 ) {
             wp_send_json_error( '❌ ' . esc_html__( 'Attachment not found', 'squeeze' ) );
         }
+        if ( !current_user_can( 'edit_post', $attach_id ) ) {
+            wp_send_json_error( '❌ ' . esc_html__( 'You do not have permission to edit this attachment', 'squeeze' ) );
+        }
         $mime = get_post_mime_type( $attach_id );
         if ( !$mime || strpos( $mime, 'image/' ) !== 0 ) {
             wp_send_json_error( '❌ ' . esc_html__( 'Invalid image format', 'squeeze' ) );
@@ -243,6 +246,9 @@ class SqueezeHandlers extends SqueezeInit {
         }
         if ( empty( $attach_id ) && $process !== 'path' || empty( $url ) ) {
             wp_send_json_error( '❌ ' . esc_html__( 'Attachment not found', 'squeeze' ) );
+        }
+        if ( $attach_id > 0 && !current_user_can( 'edit_post', $attach_id ) ) {
+            wp_send_json_error( '❌ ' . esc_html__( 'You do not have permission to edit this attachment', 'squeeze' ) );
         }
         $excluded_images = self::$SqueezeHelpers->get_excluded_images();
         if ( $is_excluded = self::$SqueezeHelpers->is_excluded_image( $url, $excluded_images ) ) {
@@ -470,10 +476,16 @@ class SqueezeHandlers extends SqueezeInit {
 
     public function restore_attachment() {
         check_ajax_referer( 'squeeze-nonce', '_ajax_nonce' );
+        if ( !current_user_can( 'upload_files' ) ) {
+            wp_send_json_error( '❌ ' . esc_html__( 'You do not have permission to upload files', 'squeeze' ) );
+        }
         if ( !isset( $_POST["attachmentID"] ) || empty( $_POST["attachmentID"] ) || !wp_get_attachment_url( $_POST["attachmentID"] ) ) {
             wp_send_json_error( '❌ ' . esc_html__( 'Attachment not found', 'squeeze' ) );
         }
         $attach_id = (int) $_POST["attachmentID"];
+        if ( !current_user_can( 'edit_post', $attach_id ) ) {
+            wp_send_json_error( '❌ ' . esc_html__( 'You do not have permission to edit this attachment', 'squeeze' ) );
+        }
         $can_restore = self::$SqueezeHelpers->can_restore( $attach_id );
         if ( $can_restore ) {
             $is_restore_attachment = self::$SqueezeHelpers->restore_attachment( $attach_id );
@@ -766,6 +778,9 @@ class SqueezeHandlers extends SqueezeInit {
      */
     public function check_file_excluded() {
         check_ajax_referer( 'squeeze-nonce', '_ajax_nonce' );
+        if ( !current_user_can( 'upload_files' ) ) {
+            wp_send_json_error( '❌ ' . esc_html__( 'You do not have permission to upload files', 'squeeze' ) );
+        }
         if ( !isset( $_POST['fileName'] ) || $_POST['fileName'] === '' ) {
             wp_send_json_error( '❌ ' . esc_html__( 'File name not found', 'squeeze' ) );
         }
@@ -913,9 +928,25 @@ class SqueezeHandlers extends SqueezeInit {
     }
 
     public function handle_bulk_actions( $redirect_to, $doaction, $post_ids ) {
+        $squeeze_bulk_actions = array(
+            'squeeze_bulk_restore',
+            'squeeze_bulk_compress',
+            'squeeze_bulk_delete_backup',
+            'squeeze_bulk_delete_webp'
+        );
+        if ( !in_array( $doaction, $squeeze_bulk_actions, true ) ) {
+            return $redirect_to;
+        }
+        if ( !current_user_can( 'upload_files' ) ) {
+            return $redirect_to;
+        }
         if ( $doaction === 'squeeze_bulk_restore' ) {
             $restored_ids_count = 0;
             foreach ( $post_ids as $post_id ) {
+                $post_id = (int) $post_id;
+                if ( !current_user_can( 'edit_post', $post_id ) ) {
+                    continue;
+                }
                 $can_restore = self::$SqueezeHelpers->can_restore( $post_id );
                 if ( $can_restore ) {
                     $is_restore_attachment = self::$SqueezeHelpers->restore_attachment( $post_id, true );
@@ -934,6 +965,10 @@ class SqueezeHandlers extends SqueezeInit {
         if ( $doaction === 'squeeze_bulk_delete_backup' ) {
             $deleted_ids_count = 0;
             foreach ( $post_ids as $post_id ) {
+                $post_id = (int) $post_id;
+                if ( !current_user_can( 'edit_post', $post_id ) ) {
+                    continue;
+                }
                 $is_delete_backup = $this->delete_backup_attachment( $post_id );
                 if ( $is_delete_backup ) {
                     $deleted_ids_count += 1;
@@ -944,6 +979,10 @@ class SqueezeHandlers extends SqueezeInit {
         if ( $doaction === 'squeeze_bulk_delete_webp' ) {
             $deleted_ids_count = 0;
             foreach ( $post_ids as $post_id ) {
+                $post_id = (int) $post_id;
+                if ( !current_user_can( 'edit_post', $post_id ) ) {
+                    continue;
+                }
                 $is_delete_webp = $this->delete_webp_images( $post_id );
                 if ( $is_delete_webp ) {
                     $deleted_ids_count += 1;
@@ -1022,6 +1061,9 @@ class SqueezeHandlers extends SqueezeInit {
 
     public function get_next_attachments() {
         check_ajax_referer( 'squeeze-nonce', '_ajax_nonce' );
+        if ( !current_user_can( 'upload_files' ) ) {
+            wp_send_json_error( '❌ ' . esc_html__( 'You do not have permission to upload files', 'squeeze' ) );
+        }
         $per_page = self::$MEDIA_PER_PAGE;
         $page = ( isset( $_POST['page'] ) ? (int) $_POST['page'] : 1 );
         $type = ( isset( $_POST['type'] ) ? sanitize_text_field( $_POST['type'] ) : 'uncompressed' );
