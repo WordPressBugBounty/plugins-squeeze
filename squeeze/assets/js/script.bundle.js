@@ -379,7 +379,6 @@ function initCf7UploadCompat(compressOptions) {
 	}
 
 	if (!isOptionEnabled(compressOptions?.form_compress)) {
-		console.info(LOG_PREFIX, "compat skipped: Squeeze form uploads (form_compress) is off.");
 		return;
 	}
 
@@ -458,9 +457,7 @@ const idleWaiters = new Set();
 /** @type {WeakMap<Element, number>} */
 const fieldProgressDepth = new WeakMap();
 
-function fcLog(...args) {
-  console.info(LOG_PREFIX, ...args);
-}
+function fcLog() {}
 
 function fcWarn(...args) {
   console.warn(LOG_PREFIX, ...args);
@@ -750,7 +747,17 @@ async function compressFormFile(file, options = {}) {
   if (formEl) installFormSubmitGate(formEl);
 
   const { type, subtype } = (0,_helpers_js__WEBPACK_IMPORTED_MODULE_0__.parseMimeType)(file);
-  if (!(0,_helpers_js__WEBPACK_IMPORTED_MODULE_0__.maybeCompressAttachment)(type, subtype, compressOptions)) {
+  const looksHeic = /\.hei[cf]$/i.test(file?.name || '')
+    || String(subtype || '').toLowerCase().includes('heic')
+    || String(subtype || '').toLowerCase().includes('heif');
+  if (!looksHeic && !(0,_helpers_js__WEBPACK_IMPORTED_MODULE_0__.maybeCompressAttachment)(type, subtype, compressOptions)) {
+    return file;
+  }
+  // CF7/GF force auto_compress: true when form_compress is on; still respect HEIC format checkbox.
+  if (looksHeic && (
+    !(compressOptions?.auto_compress ?? true)
+    || !(0,_helpers_js__WEBPACK_IMPORTED_MODULE_0__.isHeicFormatEnabled)(compressOptions)
+  )) {
     return file;
   }
 
@@ -1332,7 +1339,14 @@ function bindPluploadUploader(uploader, form, multiEl, compressOptions) {
 		}
 
 		const native = toBrowserFile(file, file.name);
-		if (!native || !String(native.type || "").startsWith("image/")) {
+		const nativeType = String(native?.type || "");
+		const looksHeicName = /\.hei[cf]$/i.test(String(file?.name || native?.name || ""));
+		// Browsers often omit MIME for HEIC — still treat as compressible by extension.
+		const isCompressibleImage =
+			nativeType.startsWith("image/")
+			|| looksHeicName
+			|| /heic|heif/i.test(nativeType);
+		if (!native || !isCompressibleImage) {
 			file.__squeezeDone = true;
 			const maxBytes = getPluploadOrigMaxBytes(up);
 			if (maxBytes > 0 && (file.size || 0) > maxBytes) {
@@ -1496,14 +1510,21 @@ function initGfUploadCompat(compressOptions) {
 		return;
 	}
 
+	// Media Library / wp-admin never host front-end GF form uploads.
+	if (
+		document.body?.classList?.contains("wp-admin")
+		|| typeof adminpage !== "undefined"
+		|| (typeof pagenow !== "undefined" && String(pagenow).length > 0)
+	) {
+		return;
+	}
+
 	// Gravity Forms form compression is Premium-only (same gate as Elementor).
 	if (typeof squeezeOptions !== "undefined" && !squeezeOptions.isPremium) {
-		console.info(LOG_PREFIX, "compat skipped: Gravity Forms form uploads require Squeeze Premium.");
 		return;
 	}
 
 	if (!isOptionEnabled(compressOptions?.form_compress)) {
-		console.info(LOG_PREFIX, "compat skipped: Squeeze form uploads (form_compress) is off.");
 		return;
 	}
 
@@ -1816,6 +1837,19 @@ const handleSingleBtnClick = async (event, timeoutId) => {
             bytes: compressedBytes,
             humanReadable,
           });
+        }
+
+        // Direct WebP / HEIC rename: refresh File name + File type in .attachment-info.
+        if (squeezeResponse?.success !== false) {
+          const identity = {
+            filename: squeezeResponse?.data?.filename || null,
+            mime: squeezeResponse?.data?.mime || null,
+            url: squeezeResponse?.data?.url || null,
+          };
+          if (identity.filename || identity.mime || identity.url) {
+            _helpers_js__WEBPACK_IMPORTED_MODULE_0__.updateAttachmentIdentityDisplay(event.target, identity);
+            _helpers_js__WEBPACK_IMPORTED_MODULE_0__.syncAttachmentIdentityModel(attachmentID, identity);
+          }
         }
 
         // Premium comparison preview listens and refreshes before/after labels.
@@ -2275,12 +2309,23 @@ const handleCompressBeforeUpload = (up, pluploadFile, compressOptions) => {
     (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_2__.noteUploadStarted)(pluploadFile);
     return true;
   }
-  if (!_helpers_js__WEBPACK_IMPORTED_MODULE_0__.isImageFile(pluploadFile)) return true;
+  if (!_helpers_js__WEBPACK_IMPORTED_MODULE_0__.isImageFile(pluploadFile) && !/\.hei[cf]$/i.test(pluploadFile?.name || '')) return true;
 
   const file = _helpers_js__WEBPACK_IMPORTED_MODULE_0__.getNativeFile(pluploadFile);
   const { type, subtype } = _helpers_js__WEBPACK_IMPORTED_MODULE_0__.parseMimeType(file);
+  const looksHeic = /\.hei[cf]$/i.test(file?.name || pluploadFile?.name || '')
+    || String(subtype || '').toLowerCase().includes('heic')
+    || String(subtype || '').toLowerCase().includes('heif');
 
-  if (!_helpers_js__WEBPACK_IMPORTED_MODULE_0__.maybeCompressAttachment(type, subtype, compressOptions)) return true;
+  // HEIC may report empty MIME — still handle when on-upload squeeze is on and HEIC format is selected.
+  // When Squeeze on upload is off or HEIC unchecked, leave HEIC as-is (WP core / manual Squeeze later).
+  if (looksHeic && (
+    !(compressOptions?.auto_compress ?? true)
+    || !_helpers_js__WEBPACK_IMPORTED_MODULE_0__.isHeicFormatEnabled(compressOptions)
+  )) {
+    return true;
+  }
+  if (!looksHeic && !_helpers_js__WEBPACK_IMPORTED_MODULE_0__.maybeCompressAttachment(type, subtype, compressOptions)) return true;
 
   window.onbeforeunload = handleOnLeave;
 
@@ -2309,12 +2354,30 @@ async function processCompression(up, pluploadFile, file, compressOptions) {
     ? performance.now()
     : Date.now();
 
-  const base64Obj = await Squeeze.compressBeforeUpload(file);
+  // HEIC without Direct WebP → JPEG bridge (name/type for Plupload).
+  // HEIC + Direct WebP → leave bytes alone; compressBeforeUpload does ImageData → WebP.
+  let workingFile = file;
+  try {
+    const { maybeConvertHeicForUpload, isHeicFile } = await Promise.all(/*! import() */[__webpack_require__.e("assets_js_memory_js"), __webpack_require__.e("assets_js_heic_js-_69c90")]).then(__webpack_require__.bind(__webpack_require__, /*! ./heic.js */ "./assets/js/heic.js"));
+    if (isHeicFile(file) && !compressOptions?.direct_webp) {
+      workingFile = await maybeConvertHeicForUpload(file, { directWebp: false });
+      if (pluploadFile && workingFile?.name) {
+        pluploadFile.name = workingFile.name;
+        pluploadFile.type = workingFile.type || 'image/jpeg';
+      }
+    }
+  } catch (heicError) {
+    console.error('HEIC conversion failed:', heicError);
+    _helpers_js__WEBPACK_IMPORTED_MODULE_0__.handleCompressionError(heicError, up, pluploadFile);
+    return;
+  }
+
+  const base64Obj = await Squeeze.compressBeforeUpload(workingFile);
   const compressMs = Math.round(
     ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - compressStarted
   );
 
-  const ok = await (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_2__.applyUploadCompressionResult)(up, pluploadFile, file, base64Obj, compressOptions, {
+  const ok = await (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_2__.applyUploadCompressionResult)(up, pluploadFile, workingFile, base64Obj, compressOptions, {
     restart: false,
   });
   (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_2__.recordUploadCompressMs)(compressMs, { skipped: !ok });
@@ -2444,7 +2507,15 @@ const handleCompressAfterUpload = async (file, compressOptions, response = null)
       } else {
         _helpers_js__WEBPACK_IMPORTED_MODULE_0__.updateAttachmentUI(attachment, uploadData);
       }
-      
+      const identity = {
+        filename: uploadData?.data?.filename || null,
+        mime: uploadData?.data?.mime || null,
+        url: uploadData?.data?.url || null,
+      };
+      if (identity.filename || identity.mime || identity.url) {
+        _helpers_js__WEBPACK_IMPORTED_MODULE_0__.updateAttachmentIdentityDisplay(mediaItem || document.body, identity);
+        _helpers_js__WEBPACK_IMPORTED_MODULE_0__.syncAttachmentIdentityModel(attachmentID, identity);
+      }
     } else {
       console.warn(uploadData.data);
       _helpers_js__WEBPACK_IMPORTED_MODULE_0__.updateAttachmentUIFailed(mediaItem, uploadData?.data?.message ?? uploadData?.data ?? uploadData)
@@ -2499,11 +2570,13 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   "handleRemovePathButton": () => (/* binding */ handleRemovePathButton),
 /* harmony export */   "hideBulkPausedBanner": () => (/* binding */ hideBulkPausedBanner),
 /* harmony export */   "humanFileSize": () => (/* binding */ humanFileSize),
+/* harmony export */   "isCompressFormatEnabled": () => (/* binding */ isCompressFormatEnabled),
 /* harmony export */   "isDocHidden": () => (/* binding */ isDocHidden),
 /* harmony export */   "isExcludedFile": () => (/* binding */ isExcludedFile),
 /* harmony export */   "isFileAlreadyProcessed": () => (/* binding */ isFileAlreadyProcessed),
 /* harmony export */   "isFileFailedAfterCompression": () => (/* binding */ isFileFailedAfterCompression),
 /* harmony export */   "isGatewayError": () => (/* binding */ isGatewayError),
+/* harmony export */   "isHeicFormatEnabled": () => (/* binding */ isHeicFormatEnabled),
 /* harmony export */   "isImageFile": () => (/* binding */ isImageFile),
 /* harmony export */   "isSqueezeAvailable": () => (/* binding */ isSqueezeAvailable),
 /* harmony export */   "isSupportedImageFormat": () => (/* binding */ isSupportedImageFormat),
@@ -2532,9 +2605,11 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   "showPopupMessage": () => (/* binding */ showPopupMessage),
 /* harmony export */   "squeezeLoadingAnimationHTML": () => (/* binding */ squeezeLoadingAnimationHTML),
 /* harmony export */   "syncAttachmentFileSizeModel": () => (/* binding */ syncAttachmentFileSizeModel),
+/* harmony export */   "syncAttachmentIdentityModel": () => (/* binding */ syncAttachmentIdentityModel),
 /* harmony export */   "syncClientCompressedMultipartParams": () => (/* binding */ syncClientCompressedMultipartParams),
 /* harmony export */   "syncDirectoryDialogCheckboxesFromPathInput": () => (/* binding */ syncDirectoryDialogCheckboxesFromPathInput),
 /* harmony export */   "updateAttachmentFileSizeDisplay": () => (/* binding */ updateAttachmentFileSizeDisplay),
+/* harmony export */   "updateAttachmentIdentityDisplay": () => (/* binding */ updateAttachmentIdentityDisplay),
 /* harmony export */   "updateAttachmentUI": () => (/* binding */ updateAttachmentUI),
 /* harmony export */   "updateAttachmentUIFailed": () => (/* binding */ updateAttachmentUIFailed),
 /* harmony export */   "updateBulkSavingsDisplay": () => (/* binding */ updateBulkSavingsDisplay),
@@ -3247,6 +3322,85 @@ const syncAttachmentFileSizeModel = (attachmentID, { bytes = null, humanReadable
   if (Object.keys(attrs).length) model.set(attrs);
 };
 
+/**
+ * Update File name / File type rows in the media modal or attachment details.
+ *
+ * @param {Element|null} contextEl
+ * @param {{ filename?: string|null, mime?: string|null, url?: string|null }} identity
+ * @returns {boolean}
+ */
+const updateAttachmentIdentityDisplay = (contextEl, { filename = null, mime = null, url = null } = {}) => {
+  const root =
+    contextEl?.closest?.('.attachment-details') ||
+    contextEl?.closest?.('.media-modal') ||
+    contextEl?.closest?.('.edit-attachment-frame') ||
+    document;
+
+  let updated = false;
+
+  const setLabeledValue = (selector, value) => {
+    if (!value) return;
+    root.querySelectorAll(selector).forEach((el) => {
+      const strong = el.querySelector('strong');
+      if (strong) {
+        el.innerHTML = `${strong.outerHTML} ${value}`;
+      } else {
+        el.textContent = value;
+      }
+      updated = true;
+    });
+  };
+
+  setLabeledValue('.attachment-info .filename, .details .filename', filename);
+  setLabeledValue('.attachment-info .file-type, .details .file-type', mime);
+
+  // Live preview thumb (skip when compare is holding a HEIC stand-in data-URL).
+  if (url) {
+    root.querySelectorAll(
+      '.attachment-media-view .thumbnail img, .wp_attachment_image img, img.details-image'
+    ).forEach((img) => {
+      if (img.dataset?.squeezeBeforeDataUrl) return;
+      const sep = String(url).includes('?') ? '&' : '?';
+      img.src = `${url}${sep}_sq=${Date.now()}`;
+      updated = true;
+    });
+  }
+
+  return updated;
+};
+
+/**
+ * Keep Backbone media attachment model in sync after Direct WebP / HEIC rename.
+ *
+ * @param {number|string} attachmentID
+ * @param {{ filename?: string|null, mime?: string|null, url?: string|null }} identity
+ */
+const syncAttachmentIdentityModel = (attachmentID, { filename = null, mime = null, url = null } = {}) => {
+  if (attachmentID == null || typeof wp === 'undefined' || !wp.media?.attachment) return;
+
+  const model = wp.media.attachment(attachmentID);
+  if (!model?.set) return;
+
+  const attrs = {};
+  if (filename) {
+    attrs.filename = filename;
+    attrs.name = filename;
+  }
+  if (mime) {
+    attrs.mime = mime;
+    const slash = String(mime).indexOf('/');
+    if (slash > 0) {
+      attrs.type = mime.slice(0, slash);
+      attrs.subtype = mime.slice(slash + 1);
+    }
+  }
+  if (url) {
+    attrs.url = url;
+    attrs.link = url;
+  }
+  if (Object.keys(attrs).length) model.set(attrs);
+};
+
 const base64SizeInBytes = (base64) => {
   if (!base64 || typeof base64 !== 'string') return 0;
   // Remove data URL prefix if present
@@ -3266,13 +3420,51 @@ const base64SizeInBytes = (base64) => {
  * @returns {boolean}
  */
 const isSupportedImageFormat = (attachmentType, attachmentSubType) => {
-  const allowedMimeTypes = ['jpeg', 'png', 'webp', 'avif'];
-  return attachmentType === 'image' && allowedMimeTypes.includes(attachmentSubType);
+  // heic/heif: accepted on upload so we can decode → JPEG/WebP before transfer.
+  const allowedMimeTypes = ['jpeg', 'png', 'webp', 'avif', 'heic', 'heif'];
+  const sub = String(attachmentSubType || '').toLowerCase().replace('x-adobe-', '');
+  return attachmentType === 'image' && (
+    allowedMimeTypes.includes(sub)
+    || sub.includes('heic')
+    || sub.includes('heif')
+  );
+};
+
+/**
+ * Whether this MIME subtype is enabled under Image formats checkboxes.
+ * When compress_formats is absent (unit tests / incomplete localize), treat as enabled.
+ * @param {string} attachmentSubType e.g. 'jpeg', 'heic'
+ * @param {object|null} compressOptions
+ * @returns {boolean}
+ */
+const isCompressFormatEnabled = (attachmentSubType, compressOptions = null) => {
+  const formats = compressOptions?.compress_formats;
+  if (!formats || typeof formats !== 'object') {
+    return true;
+  }
+  const sub = String(attachmentSubType || '').toLowerCase().replace('x-adobe-', '');
+  if (sub.includes('heic') || sub.includes('heif')) {
+    return Boolean(formats.heic);
+  }
+  const key = sub === 'jpeg' ? 'jpg' : sub;
+  return Boolean(formats[key]);
+};
+
+/**
+ * Whether the HEIC/HEIF format checkbox is enabled in plugin settings.
+ * @param {object|null} compressOptions
+ * @returns {boolean}
+ */
+const isHeicFormatEnabled = (compressOptions = null) => {
+  return isCompressFormatEnabled('heic', compressOptions);
 };
 
 const maybeCompressAttachment = (attachmentType, attachmentSubType, compressOptions = null) => {
   const isAutoCompress = compressOptions?.auto_compress ?? true;
-  return isSupportedImageFormat(attachmentType, attachmentSubType) && isAutoCompress;
+  if (!isSupportedImageFormat(attachmentType, attachmentSubType) || !isAutoCompress) {
+    return false;
+  }
+  return isCompressFormatEnabled(attachmentSubType, compressOptions);
 };
 
 const base64ToBlob = (base64, type = 'image/jpeg') => {
@@ -3309,8 +3501,8 @@ function resolveCompressedUploadTarget(file, compressOptions = {}, base64Obj = n
   const name = file?.name || 'image.jpg';
   const type = file?.type || 'image/jpeg';
   const alreadyWebp = type === 'image/webp' || /\.webp$/i.test(name);
-  // Direct WebP only rewrites JPEG/PNG. AVIF stays AVIF — renaming AVIF bytes to
-  // .webp makes the Media Library show a broken image and breaks Compare.
+  // AVIF stays AVIF — renaming AVIF bytes to .webp breaks the Media Library / Compare.
+  // HEIC uses base64Obj.isDirectWebp after a dedicated decode→WebP path (not canvas).
   const isAvif = type === 'image/avif' || /\.avif$/i.test(name);
   const wantDirectWebp = !!(
     base64Obj?.isDirectWebp
@@ -3318,6 +3510,17 @@ function resolveCompressedUploadTarget(file, compressOptions = {}, base64Obj = n
   );
 
   if (!wantDirectWebp) {
+    // HEIC decode yields JPEG; keep .heic name → GF/WP reject (extension vs content mismatch).
+    const isHeic =
+      /\.hei[cf]$/i.test(name)
+      || /heic|heif/i.test(String(type));
+    if (isHeic) {
+      return {
+        name: String(name).replace(/\.hei[cf]$/i, '.jpg'),
+        type: 'image/jpeg',
+        isDirectWebp: false,
+      };
+    }
     return { name, type, isDirectWebp: false };
   }
 
@@ -3419,6 +3622,10 @@ const extendAttachment = async (attachment, file) => {
 const getFileFromUrl = async (url, filename, format) => {
   const response = await fetch(url);
   const blob = await response.blob();
+  // Soft 404 pages are text/html; forcing image/* MIME would break HEIC/WebP decoders.
+  if (!response.ok) {
+    throw new Error(`Failed to fetch image (${response.status}): ${url}`);
+  }
   const mimeType = format ? `image/${format}` : blob.type;
   return new File([blob], filename, { type: mimeType });
 }
@@ -3445,7 +3652,10 @@ function isFileFailedAfterCompression(file) {
 }
 
 function isImageFile(file) {
-  return file.type?.startsWith('image/');
+  if (file?.type?.startsWith('image/')) return true;
+  // Some browsers omit MIME for HEIC — detect by extension.
+  const name = String(file?.name || '').toLowerCase();
+  return /\.hei[cf]$/i.test(name);
 }
 
 function getNativeFile(pluploadFile) {
@@ -3675,13 +3885,32 @@ function restartUploader(up) {
 }
 
 async function maybeBackupOriginal(file, compressOptions) {
-  const isDirectWebp = compressOptions?.direct_webp
-    && file.type !== 'image/webp'
-    && file.type !== 'image/avif';
-  if (isDirectWebp) {
-    return await Squeeze.convertFileToWebp(file);
+  const name = String(file?.name || '');
+  const type = String(file?.type || '');
+  const alreadyWebpOrAvif = type === 'image/webp'
+    || type === 'image/avif'
+    || /\.webp$/i.test(name)
+    || /\.avif$/i.test(name);
+  const isDirectWebp = !!(compressOptions?.direct_webp && !alreadyWebpOrAvif);
+
+  if (!isDirectWebp) {
+    return file;
   }
-  return file;
+
+  // Direct WebP bak must be WebP (photo.bak.webp). HEIC cannot go through canvas convertFileToWebp.
+  // Returning raw HEIC also breaks PHP: HEIC is often smaller than squeezed WebP, so
+  // update_attachment aborts with "larger than original" before writing the bak.
+  try {
+    const { isHeicFile, convertHeicToWebpFile } = await Promise.all(/*! import() */[__webpack_require__.e("assets_js_memory_js"), __webpack_require__.e("assets_js_heic_js-_69c90")]).then(__webpack_require__.bind(__webpack_require__, /*! ./heic.js */ "./assets/js/heic.js"));
+    if (isHeicFile(file)) {
+      return await convertHeicToWebpFile(file, { quality: 100 });
+    }
+  } catch (e) {
+    console.error('[Squeeze] HEIC backup conversion failed:', e);
+    throw e;
+  }
+
+  return await Squeeze.convertFileToWebp(file);
 }
 
 function handleCompressionError(error, up, pluploadFile) {
@@ -3806,9 +4035,7 @@ const LOG_PREFIX = "[Squeeze · Instant Images]";
 /** @type {Set<number>} */
 const inFlightIds = new Set();
 
-function iiLog(...args) {
-	console.info(LOG_PREFIX, ...args);
-}
+function iiLog() {}
 
 function iiWarn(...args) {
 	console.warn(LOG_PREFIX, ...args);
@@ -4262,7 +4489,7 @@ function readLocalizedServerMemoryBytes() {
 }
 
 /**
- * Compute contain-fit dimensions for premium max width/height.
+ * Compute contain-fit dimensions for max width/height.
  * Mirrors worker getResizeOptions aspect-ratio logic.
  *
  * @param {number} sourceWidth
@@ -4631,12 +4858,44 @@ class SQUEEZE {
       : this.options;
     const attachmentData = attachment.attributes;
     const url = this._toAbsoluteUrl(attachmentData?.originalImageURL ?? attachmentData.url);
-    const mime = attachmentData.mime;
+    let mime = attachmentData.mime;
     const name = attachmentData.name;
-    const filename = attachmentData?.originalImageName ?? attachmentData.filename;
+    let filename = attachmentData?.originalImageName ?? attachmentData.filename;
     const attachmentID = attachmentData.id;
     const sizes = attachmentData.sizes;
-    const format = mime.split("/")[1];
+    let format = String(mime || '').split('/')[1] || '';
+
+    // Worker has no HEIC codec. Decode on main thread (compare / bulk of existing .heic).
+    try {
+      const { isHeicFile, convertHeicToJpegFile } = await __webpack_require__.e(/*! import() */ "assets_js_heic_js-_69c91").then(__webpack_require__.bind(__webpack_require__, /*! ./heic.js */ "./assets/js/heic.js"));
+      const heicProbe = { type: mime, name: filename || name || String(url || '') };
+      if (isHeicFile(heicProbe) || /hei[cf]/i.test(format)) {
+        let heicFile = attachmentData.file || null;
+        if (!heicFile) {
+          const fetchUrlForHeic = this._isCrossOrigin(url) && attachmentID
+            ? this._buildProxyUrl(attachmentID, 'original')
+            : url;
+          heicFile = await (0,_helpers_js__WEBPACK_IMPORTED_MODULE_0__.getFileFromUrl)(
+            fetchUrlForHeic,
+            filename || name || 'image.heic',
+            'heic'
+          );
+        }
+        if (compressOptions.direct_webp) {
+          const heicWebp = await this.compressHeicDirectWebp(heicFile, compressOptions);
+          return heicWebp;
+        }
+        const jpegFile = await convertHeicToJpegFile(heicFile, 0.92);
+        attachmentData.file = jpegFile;
+        attachmentData.mime = 'image/jpeg';
+        mime = 'image/jpeg';
+        format = 'jpeg';
+        filename = jpegFile.name;
+      }
+    } catch (heicErr) {
+      throw heicErr;
+    }
+
     const sourceType = format;
     const outputType = format;
     const skipFull = attachmentData?.skipFull ?? attachmentData.originalImageName === undefined ? true : false;
@@ -4783,6 +5042,16 @@ class SQUEEZE {
     const isBackupOriginal = this.options?.backup_original ?? false; // check if backup original is enabled
     let originalFile = attachmentData?.originalFile ?? null; // the original file, used for creating backup
     const originalSize = attachmentData?.originalSize ?? null; // pre-compress size (pre-upload) when originalFile is absent
+    let uploadFilename = filename;
+
+    // HEIC library files keep .heic names until client decode — rename to the output ext for PHP.
+    if (/\.hei[cf]$/i.test(String(uploadFilename || ''))) {
+      if (base64?.isDirectWebp || format === 'webp') {
+        uploadFilename = String(uploadFilename).replace(/\.hei[cf]$/i, '.webp');
+      } else if (format === 'jpeg' || format === 'jpg') {
+        uploadFilename = String(uploadFilename).replace(/\.hei[cf]$/i, '.jpg');
+      }
+    }
     
     // if originalFile is not provided, try to get it from the URL
     // used when the attachment needs to be converted to webp from jpg or png
@@ -4794,14 +5063,23 @@ class SQUEEZE {
         : url;
       const file = await (0,_helpers_js__WEBPACK_IMPORTED_MODULE_0__.getFileFromUrl)(fetchUrlForOriginal, filename, mime.split("/")[1])
       //console.log('conveting original file to webp', file);
-      originalFile = await this.convertFileToWebp(file);
+      try {
+        const { isHeicFile, convertHeicToWebpFile } = await __webpack_require__.e(/*! import() */ "assets_js_heic_js-_69c91").then(__webpack_require__.bind(__webpack_require__, /*! ./heic.js */ "./assets/js/heic.js"));
+        if (isHeicFile(file) || isHeicFile({ type: mime, name: filename })) {
+          originalFile = await convertHeicToWebpFile(file, { quality: 100 });
+        } else {
+          originalFile = await this.convertFileToWebp(file);
+        }
+      } catch (e) {
+        originalFile = await this.convertFileToWebp(file);
+      }
     }
     //console.log('handleUpload attachmentData', attachmentData)
 
     const data = {
       action: 'squeeze_update_attachment',
       _ajax_nonce: this.nonce,
-      filename: filename,
+      filename: uploadFilename,
       type: 'image',
       format: format,
       base64: base64.base64,
@@ -5129,16 +5407,88 @@ class SQUEEZE {
    * @param {object} compressSizes - Optional sizes for compression
    * @returns {Promise<object|boolean>} - Returns a Promise that resolves to the compressed file as a base64 object or false if the file is invalid
    */
+  /**
+   * HEIC + Direct WebP: decode to ImageData, encode WebP once with Squeeze webp_* settings.
+   * No PNG/JPEG bridge (faster, one lossy pass).
+   *
+   * @param {File|Blob} file
+   * @param {object} compressOptions
+   * @returns {Promise<object>}
+   */
+  compressHeicDirectWebp = async (file, compressOptions) => {
+    const {
+      decodeHeicToImageData,
+      webpEncodeOptionsFromSqueeze,
+    } = await __webpack_require__.e(/*! import() */ "assets_js_heic_js-_69c91").then(__webpack_require__.bind(__webpack_require__, /*! ./heic.js */ "./assets/js/heic.js"));
+
+    const decoded = await decodeHeicToImageData(file, {
+      maxWidth: compressOptions.max_width,
+      maxHeight: compressOptions.max_height,
+      megapixelLimit: this.memory?.megapixelLimit,
+    });
+
+    if (decoded.isHugeForUpload) {
+      console.warn(
+        `HEIC is large for this device (${decoded.width}×${decoded.height}). ` +
+        `Attempting WebP encode anyway — may fail on low-memory devices.`
+      );
+    }
+
+    const webpOpts = webpEncodeOptionsFromSqueeze(compressOptions);
+    const webpBuffer = await (0,_jsquash_webp__WEBPACK_IMPORTED_MODULE_4__["default"])(decoded.imageData, webpOpts);
+    if (!webpBuffer || webpBuffer.byteLength < 20) {
+      throw new Error('HEIC→WebP encode produced an invalid buffer');
+    }
+
+    const webpBlob = new Blob([webpBuffer], { type: 'image/webp' });
+    const base64 = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(webpBlob);
+    });
+
+    return {
+      base64,
+      base64Sizes: {},
+      base64Webp: '',
+      base64SizesWebp: {},
+      isDirectWebp: true,
+      isHugeForUpload: decoded.isHugeForUpload,
+    };
+  };
+
   compressBeforeUpload = async (file, compressSizes = null, optionsOverride = null) => {
     if (!(file instanceof Blob) && !(file instanceof File) && (file.constructor.name !== 'File')) {
       console.error('Invalid file type:', file);
       return false; // Return false if the file is not a Blob or File
     }
 
+    const compressOptions = optionsOverride
+      ? { ...this.options, ...optionsOverride }
+      : this.options;
+
+    try {
+      const { isHeicFile, maybeConvertHeicForUpload } = await __webpack_require__.e(/*! import() */ "assets_js_heic_js-_69c91").then(__webpack_require__.bind(__webpack_require__, /*! ./heic.js */ "./assets/js/heic.js"));
+
+      // Direct WebP: HEIC → ImageData → WebP (Squeeze quality). No intermediate file codec.
+      if (isHeicFile(file) && compressOptions.direct_webp) {
+        return await this.compressHeicDirectWebp(file, compressOptions);
+      }
+
+      // Otherwise: HEIC → JPEG bridge, then normal worker path (MozJPEG / etc.).
+      file = await maybeConvertHeicForUpload(file, {
+        directWebp: !!compressOptions.direct_webp,
+      });
+    } catch (heicError) {
+      console.error('HEIC conversion failed:', heicError);
+      return heicError;
+    }
+
     const attachment = {
       attributes: {
         url: null,
-        mime: file.type,
+        mime: file.type || 'image/jpeg',
         name: file.name,
         filename: file.name,
         id: 0,
@@ -5240,8 +5590,6 @@ class SQUEEZE {
       // Handle the case where canvas extraction is blocked
       alert(__('Image conversion blocked by browser privacy setting', 'squeeze'));
       throw new Error('Canvas extraction is blocked');
-    } else {
-      console.log('Canvas extraction is allowed');
     }
     const args = {
       file: inputFile,
@@ -5713,9 +6061,7 @@ const PATCHED_KEY = "__squeezeVoxelCompatPatched";
 
 const LOG_PREFIX = "[Squeeze · Voxel]";
 
-function vxLog(...args) {
-	console.info(LOG_PREFIX, ...args);
-}
+function vxLog() {}
 
 function vxWarn(...args) {
 	console.warn(LOG_PREFIX, ...args);
@@ -5914,71 +6260,6 @@ function appendVoxelClientCompressedMarkers(newFd, metaSignal, squeeze, original
 	}
 }
 
-function logFormDataDiag(reqUrl, entries) {
-	const rows = entries.map(([k, v]) => {
-		if (v == null) {
-			return { key: k, kind: "null" };
-		}
-		if (typeof v === "string") {
-			return { key: k, kind: "string", len: v.length };
-		}
-		if (typeof File !== "undefined" && v instanceof File) {
-			return { key: k, kind: "File", name: v.name, type: v.type, size: v.size };
-		}
-		if (typeof Blob !== "undefined" && v instanceof Blob) {
-			return { key: k, kind: "Blob", type: v.type, size: v.size };
-		}
-		return { key: k, kind: typeof v };
-	});
-	vxLog("FormData POST (diagnostic — no image entries under files[…] matched for squeeze)", {
-		url: reqUrl,
-		entries: rows,
-	});
-}
-
-/**
- * Observe jQuery AJAX (same path Voxel create-post uses) — helps if XHR prototype behaves unexpectedly.
- *
- * @param {typeof looksLikeVoxelMultipartTarget} urlTest
- */
-function installJQueryVoxelProbe(urlTest) {
-	const $ = window.jQuery;
-	if (!$ || /** @type {{ __squeezeVoxelAjaxProbe?: boolean }} */ ($).__squeezeVoxelAjaxProbe) {
-		return;
-	}
-	/** @type {{ __squeezeVoxelAjaxProbe?: boolean }} */ ($).__squeezeVoxelAjaxProbe = true;
-
-	$(document).ajaxSend((_event, _jqXHR, settings) => {
-		const u = String(settings.url || "");
-		if (!urlTest(u)) {
-			return;
-		}
-		const d = settings.data;
-		const formLike = isFormDataLike(d);
-		vxLog("jQuery ajaxSend (Voxel multipart)", {
-			url: u,
-			dataIsFormDataLike: formLike,
-			dataType: d == null ? "null" : typeof d,
-			constructor: d && d.constructor && d.constructor.name,
-		});
-		if (formLike) {
-			try {
-				const snap = snapshotFormDataEntries(/** @type {FormData} */ (d));
-				vxLog("jQuery FormData snapshot", snap.map(([k, v]) => ({
-					key: k,
-					kind: v instanceof File ? "File" : v instanceof Blob ? "Blob" : typeof v,
-					name: v && /** @type {File} */ (v).name,
-					type: v && /** @type {Blob} */ (v).type,
-					size: v && /** @type {Blob} */ (v).size,
-				})));
-			} catch (e) {
-				vxWarn("jQuery FormData snapshot failed", e);
-			}
-		}
-	});
-	vxLog("jQuery ajaxSend probe installed (Voxel multipart URLs only).");
-}
-
 /**
  * Voxel file/gallery fields POST multipart FormData (files[field_key][]) to the Voxel AJAX URL,
  * bypassing wp.Uploader. Mirror Squeeze "on upload" behaviour by compressing image Files
@@ -5997,11 +6278,9 @@ function initVoxelUploadCompat(compressOptions) {
 	}
 
 	if (typeof Voxel_Config === "undefined") {
-		vxLog("compat skipped: Voxel_Config is undefined (not a Voxel page or config not printed yet).");
 		return;
 	}
 	if (!compressOptions?.auto_compress) {
-		vxLog("compat skipped: Squeeze on upload (auto_compress) is off in settings.");
 		return;
 	}
 
@@ -6010,9 +6289,6 @@ function initVoxelUploadCompat(compressOptions) {
 	if (!proto) {
 		return;
 	}
-
-	const ajaxUrl = Voxel_Config.ajax_url || "";
-	vxLog("init", { auto_compress: !!compressOptions.auto_compress, voxel_ajax_url: ajaxUrl });
 
 	const origOpen = proto.open;
 	const origSend = proto.send;
@@ -6051,30 +6327,12 @@ function initVoxelUploadCompat(compressOptions) {
 		}
 
 		if (!formDataHasVoxelImageFiles(snapshot)) {
-			if (looksLikeVoxelMultipartTarget(reqUrl)) {
-				logFormDataDiag(reqUrl, snapshot);
-			}
 			return origSend.call(xhr, body);
 		}
 
-		vxLog("XHR intercept: compressing image file(s) before upload.", {
-			method: "POST",
-			url: reqUrl,
-			file_keys: snapshot
-				.filter(([k, v]) => /^files\[/i.test(k) && isImageFileLike(v))
-				.map(([k, v]) => ({
-					key: k,
-					name: "name" in v ? /** @type {File} */ (v).name : "(blob)",
-					type: /** @type {Blob} */ (v).type,
-					size: /** @type {Blob} */ (v).size,
-				})),
-		});
-
 		void (async () => {
-			const t0 = performance.now();
 			try {
 				const newFd = await buildFormDataFromSnapshot(snapshot, compressOptions, squeeze);
-				vxLog("XHR intercept: compression pass done in", Math.round(performance.now() - t0), "ms; sending request.");
 				origSend.call(xhr, newFd);
 			} catch (e) {
 				vxWarn("XHR intercept failed; sending original FormData.", e);
@@ -6082,8 +6340,6 @@ function initVoxelUploadCompat(compressOptions) {
 			}
 		})();
 	};
-
-	vxLog("XMLHttpRequest.send hook installed (Voxel multipart: ?vx=1 or admin-ajax create_post).");
 
 	if (typeof window.fetch === "function") {
 		const origFetch = window.fetch.bind(window);
@@ -6115,18 +6371,11 @@ function initVoxelUploadCompat(compressOptions) {
 			}
 
 			if (!formDataHasVoxelImageFiles(snapshot)) {
-				if (looksLikeVoxelMultipartTarget(String(url))) {
-					logFormDataDiag(String(url), snapshot);
-				}
 				return origFetch(input, init);
 			}
 
-			vxLog("fetch intercept: compressing image file(s) before upload.", { url });
-
-			const t0 = performance.now();
 			try {
 				const newFd = await buildFormDataFromSnapshot(snapshot, compressOptions, squeeze);
-				vxLog("fetch intercept: compression pass done in", Math.round(performance.now() - t0), "ms.");
 				const nextInit = init ? { ...init, body: newFd } : { body: newFd };
 				return origFetch(input, nextInit);
 			} catch (e) {
@@ -6134,33 +6383,7 @@ function initVoxelUploadCompat(compressOptions) {
 				return origFetch(input, init);
 			}
 		};
-
-		vxLog("window.fetch hook installed for Voxel-style AJAX URLs.");
 	}
-
-	scheduleJQueryProbe(looksLikeVoxelMultipartTarget);
-}
-
-/**
- * jQuery may register after Squeeze (script order); retry briefly.
- *
- * @param {typeof looksLikeVoxelMultipartTarget} urlTest
- */
-function scheduleJQueryProbe(urlTest) {
-	if (window.jQuery) {
-		installJQueryVoxelProbe(urlTest);
-		return;
-	}
-	let tries = 0;
-	const id = window.setInterval(() => {
-		tries += 1;
-		if (window.jQuery) {
-			window.clearInterval(id);
-			installJQueryVoxelProbe(urlTest);
-		} else if (tries > 200) {
-			window.clearInterval(id);
-		}
-	}, 50);
 }
 
 /**
@@ -7061,23 +7284,23 @@ const createTogglePreview = (attachmentId, isPlaceholder = false) => {
   const toggleLabel = document.createElement('label');
   const toggleIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
 
+  toggleWrap.className = 'squeeze-compare-toggle';
   toggleInput.type = 'checkbox';
   toggleInput.className = 'squeeze-ios8-switch';
   toggleInput.id = 'squeeze-ios8-switch-' + attachmentId;
   toggleLabel.textContent = __('Compare Squeeze', 'squeeze');
   toggleLabel.title = __('Image comparison with Squeeze', 'squeeze');
   toggleLabel.htmlFor = toggleInput.id;
-  toggleWrap.style.marginInlineStart = '1em';
-  toggleWrap.style.verticalAlign = 'sub';
-  toggleIcon.style.display = 'inline-block';
-  toggleIcon.style.verticalAlign = 'middle';
+  if (!isPlaceholder) {
+    toggleWrap.classList.add('squeeze-compare-toggle--standalone');
+  }
   toggleIcon.setAttributeNS(null, 'viewBox', '0 0 122.88 101.61');
   toggleIcon.classList.add('squeeze-icon');
   toggleIcon.innerHTML = `<g><path d="M15.28,46.33h30V4.44c0-2.45,1.99-4.44,4.44-4.44c2.45,0,4.44,1.99,4.44,4.44v92.72c0,2.45-1.99,4.44-4.44,4.44 c-2.45,0-4.44-1.99-4.44-4.44V55.21H15.07l15.15,15.28c1.72,1.73,1.72,4.54-0.02,6.26c-1.73,1.72-4.54,1.72-6.26-0.02L1.29,53.89 l0,0l-0.01-0.01c-0.05-0.05-0.09-0.09-0.13-0.14l-0.01-0.01l-0.06-0.07l-0.02-0.02l-0.05-0.06l-0.02-0.03l-0.02-0.02l-0.05-0.07 l0,0L0.87,53.4l-0.02-0.02l-0.01-0.02l-0.05-0.07l-0.01-0.02l-0.05-0.07l0,0l-0.04-0.07L0.66,53.1l-0.01-0.02l-0.04-0.07 l-0.01-0.02l-0.02-0.03l-0.04-0.06l0,0L0.5,52.82l-0.01-0.02l-0.04-0.08l0,0l-0.04-0.08L0.4,52.62l-0.03-0.06l-0.01-0.03L0.35,52.5 l-0.03-0.08L0.31,52.4l-0.03-0.08L0.27,52.3l-0.03-0.08l0-0.01c-0.02-0.06-0.04-0.13-0.06-0.19l0-0.01l-0.02-0.08l-0.01-0.02 l-0.01-0.02l-0.02-0.08l-0.02-0.1l0-0.01l-0.02-0.1l0-0.01l-0.01-0.07L0.06,51.5l0-0.02l-0.01-0.08l0-0.02l-0.01-0.08l0,0 L0.02,51.2l0-0.01l0-0.02l-0.01-0.08l0-0.01C0.01,51,0,50.93,0,50.87l0-0.01l0-0.09v-0.02l0-0.08l0-0.02l0-0.02l0-0.08l0-0.02 l0.01-0.08l0,0l0.01-0.09l0-0.01c0.01-0.1,0.02-0.21,0.04-0.31l0.02-0.09l0-0.02c0.02-0.1,0.04-0.2,0.07-0.3l0,0l0.02-0.08 l0.01-0.03l0.01-0.02l0.02-0.08l0.01-0.02l0.03-0.08l0.01-0.02l0.03-0.08l0-0.01c0.04-0.1,0.08-0.19,0.12-0.28l0.01-0.01 c0.03-0.06,0.06-0.12,0.09-0.17l0.01-0.02l0.01-0.02l0.04-0.07l0.01-0.02l0.04-0.07c0.03-0.05,0.06-0.11,0.1-0.16l0.02-0.03 l0.01-0.02l0.05-0.07l0-0.01c0.04-0.06,0.08-0.11,0.12-0.16l0.01-0.01L1,47.97v0l0.07-0.08l0.01-0.01l0.04-0.05l0.05-0.05l0,0 l0.06-0.06l0.02-0.02l0.06-0.06l0,0l0.01-0.01L23.97,25.4c1.74-1.71,4.55-1.69,6.26,0.05c1.71,1.74,1.69,4.55-0.05,6.26 L15.28,46.33L15.28,46.33z M67.86,4.44C67.86,1.99,69.85,0,72.3,0c2.45,0,4.44,1.99,4.44,4.44v41.89h30.86L92.7,31.72 c-1.74-1.71-1.77-4.52-0.05-6.26c1.71-1.74,4.52-1.77,6.26-0.05l22.65,22.21l0.01,0.01l0,0l0.06,0.06l0.02,0.02l0.06,0.06l0,0 l0.05,0.05l0.04,0.05l0.01,0.01l0.07,0.08v0l0.07,0.08l0.01,0.01c0.04,0.05,0.08,0.11,0.12,0.16l0,0.01l0.05,0.07l0.01,0.02 l0.02,0.03c0.03,0.05,0.07,0.11,0.1,0.16l0.04,0.07l0.01,0.02l0.04,0.07l0.01,0.02l0.01,0.02c0.03,0.06,0.06,0.12,0.09,0.17 l0.01,0.01c0.04,0.09,0.08,0.19,0.12,0.28l0,0.01l0.03,0.08l0.01,0.02l0.03,0.08l0.01,0.02l0.02,0.08l0.01,0.02l0.01,0.03 l0.02,0.08l0,0c0.03,0.1,0.05,0.2,0.07,0.3l0,0.02l0.02,0.09c0.02,0.1,0.03,0.21,0.04,0.31l0,0.01l0.01,0.09l0,0l0.01,0.08l0,0.02 l0,0.08l0,0.02l0,0.02l0,0.08v0.02l0,0.09l0,0.01c0,0.07,0,0.13-0.01,0.2l0,0.01l-0.01,0.08l0,0.02l0,0.01l-0.01,0.09l0,0 l-0.01,0.08l0,0.02l-0.01,0.08l0,0.02l-0.01,0.03l-0.01,0.07l0,0.01l-0.02,0.1l0,0.01l-0.02,0.1l-0.02,0.08l-0.01,0.02l-0.01,0.02 l-0.02,0.08l0,0.01c-0.02,0.06-0.04,0.13-0.06,0.19l0,0.01l-0.03,0.08l-0.01,0.02l-0.03,0.08l-0.01,0.02l-0.03,0.08l-0.01,0.02 l-0.01,0.03l-0.03,0.06l-0.01,0.02l-0.04,0.08l0,0l-0.04,0.08l-0.01,0.02l-0.04,0.07l0,0l-0.04,0.06l-0.02,0.03l-0.01,0.02 l-0.04,0.07l-0.01,0.02l-0.01,0.02l-0.04,0.07l0,0l-0.05,0.07l-0.01,0.02l-0.05,0.07l-0.01,0.02l-0.02,0.02l-0.05,0.06l0,0 l-0.05,0.07l-0.02,0.02l-0.02,0.03l-0.05,0.06l-0.02,0.02l-0.06,0.07l-0.01,0.01c-0.04,0.05-0.09,0.1-0.13,0.14l-0.01,0.01l0,0 L98.94,76.73c-1.72,1.73-4.53,1.74-6.26,0.02c-1.73-1.72-1.74-4.53-0.02-6.26l15.15-15.28H76.74v41.96c0,2.45-1.99,4.44-4.44,4.44 c-2.45,0-4.44-1.99-4.44-4.44V4.44L67.86,4.44z M122.16,48.35c0.03,0.05,0.07,0.11,0.1,0.16L122.16,48.35L122.16,48.35z"></path></g>`;
 
   if (isPlaceholder) {
     toggleInput.disabled = true;
-    toggleWrap.classList.add('is-placeholder');
+    toggleWrap.classList.add('squeeze-is-placeholder');
   }
 
   toggleWrap.appendChild(toggleIcon);
@@ -7098,42 +7321,37 @@ const getCompareCheckoutUrl = () => {
 };
 
 /**
- * Static before/after teaser shown to free users instead of live comparison.
- * @param {string} imageUrl
- * @returns {HTMLElement}
+ * Free compare teaser: divider + labels + copy over the existing details-image.
+ * Does not wrap or restyle the image. CTA sits in a row next to the Compare toggle.
+ * @param {HTMLImageElement} detailsImage
+ * @param {HTMLElement} thumbnail
+ * @returns {{ actions: HTMLElement, setHidden: (hidden: boolean) => void }}
  */
-const createCompareTeaser = (imageUrl) => {
-  const wrap = document.createElement('div');
-  wrap.className = 'squeeze-compare-teaser';
+const createCompareTeaserOverlay = (detailsImage, thumbnail) => {
+  const overlay = document.createElement('div');
+  overlay.className = 'squeeze-compare-teaser__overlay';
+  overlay.setAttribute('aria-hidden', 'true');
 
-  const stage = document.createElement('div');
-  stage.className = 'squeeze-compare-teaser__stage';
-  if (imageUrl) {
-    stage.style.setProperty('--squeeze-teaser-image', `url("${String(imageUrl).replace(/"/g, '\\"')}")`);
-  }
-
-  const before = document.createElement('div');
-  before.className = 'squeeze-compare-teaser__before';
-  before.setAttribute('aria-hidden', 'true');
-  const after = document.createElement('div');
-  after.className = 'squeeze-compare-teaser__after';
-  after.setAttribute('aria-hidden', 'true');
   const divider = document.createElement('div');
   divider.className = 'squeeze-compare-teaser__divider';
-  divider.setAttribute('aria-hidden', 'true');
 
   const labelBefore = document.createElement('span');
   labelBefore.className = 'squeeze-compare-teaser__label squeeze-compare-teaser__label--before';
   labelBefore.textContent = __('Before', 'squeeze');
+
   const labelAfter = document.createElement('span');
   labelAfter.className = 'squeeze-compare-teaser__label squeeze-compare-teaser__label--after';
   labelAfter.textContent = __('After', 'squeeze');
 
-  stage.append(before, after, divider, labelBefore, labelAfter);
-
   const text = document.createElement('p');
   text.className = 'squeeze-compare-teaser__text';
-  text.textContent = __('Slide between the original and squeezed image in the Media Library before you commit.', 'squeeze');
+  text.textContent = __('Unlock live before/after comparison in the Media Library.', 'squeeze');
+
+  overlay.append(divider, labelBefore, labelAfter, text);
+
+  const actions = document.createElement('div');
+  actions.className = 'squeeze-compare-teaser__actions';
+  actions.hidden = true;
 
   const cta = document.createElement('a');
   cta.className = 'button button-primary';
@@ -7141,40 +7359,62 @@ const createCompareTeaser = (imageUrl) => {
   cta.target = '_blank';
   cta.rel = 'noopener noreferrer';
   cta.textContent = __('Unlock Image Comparison', 'squeeze');
+  actions.append(cta);
 
-  wrap.append(stage, text, cta);
-  return wrap;
+  const syncOverlayToImage = () => {
+    overlay.style.top = `${detailsImage.offsetTop}px`;
+    overlay.style.left = `${detailsImage.offsetLeft}px`;
+    overlay.style.width = `${detailsImage.offsetWidth}px`;
+    overlay.style.height = `${detailsImage.offsetHeight}px`;
+  };
+
+  thumbnail.appendChild(overlay);
+
+  return {
+    actions,
+    setHidden(hidden) {
+      overlay.hidden = hidden;
+      actions.hidden = hidden;
+      thumbnail.classList.toggle('squeeze-compare-teaser-host', !hidden);
+      if (!hidden) {
+        syncOverlayToImage();
+      }
+    },
+  };
 };
 
 /**
- * Free-only: insert a before/after compare teaser into the media modal.
+ * Free-only: when Compare is toggled on, overlay labels/divider/text on details-image.
  * @param {Object} detailsView wp.media view
  */
 const addCompareTeaserToMediaModal = (detailsView) => {
   if (squeezeOptions.isPremium) return;
-  if (!detailsView?.el || detailsView.el.querySelector('.squeeze-compare-teaser')) return;
+  if (!detailsView?.el || detailsView.el.querySelector('.squeeze-compare-teaser__overlay')) return;
 
   const mime = detailsView.model?.get?.('mime') || '';
   const [mimeType, mimeSubType] = mime.split('/');
   if (!_helpers_js__WEBPACK_IMPORTED_MODULE_2__.isSupportedImageFormat(mimeType, mimeSubType)) return;
+  if (!_helpers_js__WEBPACK_IMPORTED_MODULE_2__.isCompressFormatEnabled(mimeSubType, compressOptions)) return;
 
   const editButton = detailsView.el.querySelector('.attachment-actions .edit-attachment');
   const mediaViewElement = detailsView.el.querySelector('.attachment-media-view .thumbnail');
-  if (!editButton || !mediaViewElement) return;
+  const detailsImage = mediaViewElement?.querySelector('img.details-image');
+  if (!editButton || !mediaViewElement || !detailsImage) return;
 
   const attachmentId = detailsView.model.get('id');
-  const attachmentURL = detailsView.model.get('url');
   const toggleWrap = createTogglePreview(attachmentId, true);
-  editButton.insertAdjacentElement('afterend', toggleWrap);
+  const teaser = createCompareTeaserOverlay(detailsImage, mediaViewElement);
 
-  const teaser = createCompareTeaser(attachmentURL);
-  teaser.hidden = true;
-  mediaViewElement.insertAdjacentElement('afterend', teaser);
+  const toolbar = document.createElement('span');
+  toolbar.className = 'squeeze-compare-teaser__toolbar';
+  toolbar.append(toggleWrap, teaser.actions);
+  editButton.insertAdjacentElement('afterend', toolbar);
+  teaser.setHidden(true);
 
   const input = toggleWrap.querySelector('input');
   input.disabled = false;
   input.addEventListener('change', (event) => {
-    teaser.hidden = !event.target.checked;
+    teaser.setHidden(!event.target.checked);
   });
 };
 

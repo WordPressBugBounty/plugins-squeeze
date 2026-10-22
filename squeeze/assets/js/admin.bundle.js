@@ -420,6 +420,19 @@ const handleSingleBtnClick = async (event, timeoutId) => {
           });
         }
 
+        // Direct WebP / HEIC rename: refresh File name + File type in .attachment-info.
+        if (squeezeResponse?.success !== false) {
+          const identity = {
+            filename: squeezeResponse?.data?.filename || null,
+            mime: squeezeResponse?.data?.mime || null,
+            url: squeezeResponse?.data?.url || null,
+          };
+          if (identity.filename || identity.mime || identity.url) {
+            _helpers_js__WEBPACK_IMPORTED_MODULE_0__.updateAttachmentIdentityDisplay(event.target, identity);
+            _helpers_js__WEBPACK_IMPORTED_MODULE_0__.syncAttachmentIdentityModel(attachmentID, identity);
+          }
+        }
+
         // Premium comparison preview listens and refreshes before/after labels.
         if (squeezeResponse?.success !== false) {
           document.dispatchEvent(new CustomEvent('squeeze:attachment-file-changed', {
@@ -877,12 +890,23 @@ const handleCompressBeforeUpload = (up, pluploadFile, compressOptions) => {
     (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_2__.noteUploadStarted)(pluploadFile);
     return true;
   }
-  if (!_helpers_js__WEBPACK_IMPORTED_MODULE_0__.isImageFile(pluploadFile)) return true;
+  if (!_helpers_js__WEBPACK_IMPORTED_MODULE_0__.isImageFile(pluploadFile) && !/\.hei[cf]$/i.test(pluploadFile?.name || '')) return true;
 
   const file = _helpers_js__WEBPACK_IMPORTED_MODULE_0__.getNativeFile(pluploadFile);
   const { type, subtype } = _helpers_js__WEBPACK_IMPORTED_MODULE_0__.parseMimeType(file);
+  const looksHeic = /\.hei[cf]$/i.test(file?.name || pluploadFile?.name || '')
+    || String(subtype || '').toLowerCase().includes('heic')
+    || String(subtype || '').toLowerCase().includes('heif');
 
-  if (!_helpers_js__WEBPACK_IMPORTED_MODULE_0__.maybeCompressAttachment(type, subtype, compressOptions)) return true;
+  // HEIC may report empty MIME — still handle when on-upload squeeze is on and HEIC format is selected.
+  // When Squeeze on upload is off or HEIC unchecked, leave HEIC as-is (WP core / manual Squeeze later).
+  if (looksHeic && (
+    !(compressOptions?.auto_compress ?? true)
+    || !_helpers_js__WEBPACK_IMPORTED_MODULE_0__.isHeicFormatEnabled(compressOptions)
+  )) {
+    return true;
+  }
+  if (!looksHeic && !_helpers_js__WEBPACK_IMPORTED_MODULE_0__.maybeCompressAttachment(type, subtype, compressOptions)) return true;
 
   window.onbeforeunload = handleOnLeave;
 
@@ -911,12 +935,30 @@ async function processCompression(up, pluploadFile, file, compressOptions) {
     ? performance.now()
     : Date.now();
 
-  const base64Obj = await Squeeze.compressBeforeUpload(file);
+  // HEIC without Direct WebP → JPEG bridge (name/type for Plupload).
+  // HEIC + Direct WebP → leave bytes alone; compressBeforeUpload does ImageData → WebP.
+  let workingFile = file;
+  try {
+    const { maybeConvertHeicForUpload, isHeicFile } = await Promise.all(/*! import() */[__webpack_require__.e("assets_js_memory_js"), __webpack_require__.e("assets_js_heic_js-_69c90")]).then(__webpack_require__.bind(__webpack_require__, /*! ./heic.js */ "./assets/js/heic.js"));
+    if (isHeicFile(file) && !compressOptions?.direct_webp) {
+      workingFile = await maybeConvertHeicForUpload(file, { directWebp: false });
+      if (pluploadFile && workingFile?.name) {
+        pluploadFile.name = workingFile.name;
+        pluploadFile.type = workingFile.type || 'image/jpeg';
+      }
+    }
+  } catch (heicError) {
+    console.error('HEIC conversion failed:', heicError);
+    _helpers_js__WEBPACK_IMPORTED_MODULE_0__.handleCompressionError(heicError, up, pluploadFile);
+    return;
+  }
+
+  const base64Obj = await Squeeze.compressBeforeUpload(workingFile);
   const compressMs = Math.round(
     ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - compressStarted
   );
 
-  const ok = await (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_2__.applyUploadCompressionResult)(up, pluploadFile, file, base64Obj, compressOptions, {
+  const ok = await (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_2__.applyUploadCompressionResult)(up, pluploadFile, workingFile, base64Obj, compressOptions, {
     restart: false,
   });
   (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_2__.recordUploadCompressMs)(compressMs, { skipped: !ok });
@@ -1046,7 +1088,15 @@ const handleCompressAfterUpload = async (file, compressOptions, response = null)
       } else {
         _helpers_js__WEBPACK_IMPORTED_MODULE_0__.updateAttachmentUI(attachment, uploadData);
       }
-      
+      const identity = {
+        filename: uploadData?.data?.filename || null,
+        mime: uploadData?.data?.mime || null,
+        url: uploadData?.data?.url || null,
+      };
+      if (identity.filename || identity.mime || identity.url) {
+        _helpers_js__WEBPACK_IMPORTED_MODULE_0__.updateAttachmentIdentityDisplay(mediaItem || document.body, identity);
+        _helpers_js__WEBPACK_IMPORTED_MODULE_0__.syncAttachmentIdentityModel(attachmentID, identity);
+      }
     } else {
       console.warn(uploadData.data);
       _helpers_js__WEBPACK_IMPORTED_MODULE_0__.updateAttachmentUIFailed(mediaItem, uploadData?.data?.message ?? uploadData?.data ?? uploadData)
@@ -1100,11 +1150,13 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   "handleRemovePathButton": () => (/* binding */ handleRemovePathButton),
 /* harmony export */   "hideBulkPausedBanner": () => (/* binding */ hideBulkPausedBanner),
 /* harmony export */   "humanFileSize": () => (/* binding */ humanFileSize),
+/* harmony export */   "isCompressFormatEnabled": () => (/* binding */ isCompressFormatEnabled),
 /* harmony export */   "isDocHidden": () => (/* binding */ isDocHidden),
 /* harmony export */   "isExcludedFile": () => (/* binding */ isExcludedFile),
 /* harmony export */   "isFileAlreadyProcessed": () => (/* binding */ isFileAlreadyProcessed),
 /* harmony export */   "isFileFailedAfterCompression": () => (/* binding */ isFileFailedAfterCompression),
 /* harmony export */   "isGatewayError": () => (/* binding */ isGatewayError),
+/* harmony export */   "isHeicFormatEnabled": () => (/* binding */ isHeicFormatEnabled),
 /* harmony export */   "isImageFile": () => (/* binding */ isImageFile),
 /* harmony export */   "isSqueezeAvailable": () => (/* binding */ isSqueezeAvailable),
 /* harmony export */   "isSupportedImageFormat": () => (/* binding */ isSupportedImageFormat),
@@ -1133,9 +1185,11 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   "showPopupMessage": () => (/* binding */ showPopupMessage),
 /* harmony export */   "squeezeLoadingAnimationHTML": () => (/* binding */ squeezeLoadingAnimationHTML),
 /* harmony export */   "syncAttachmentFileSizeModel": () => (/* binding */ syncAttachmentFileSizeModel),
+/* harmony export */   "syncAttachmentIdentityModel": () => (/* binding */ syncAttachmentIdentityModel),
 /* harmony export */   "syncClientCompressedMultipartParams": () => (/* binding */ syncClientCompressedMultipartParams),
 /* harmony export */   "syncDirectoryDialogCheckboxesFromPathInput": () => (/* binding */ syncDirectoryDialogCheckboxesFromPathInput),
 /* harmony export */   "updateAttachmentFileSizeDisplay": () => (/* binding */ updateAttachmentFileSizeDisplay),
+/* harmony export */   "updateAttachmentIdentityDisplay": () => (/* binding */ updateAttachmentIdentityDisplay),
 /* harmony export */   "updateAttachmentUI": () => (/* binding */ updateAttachmentUI),
 /* harmony export */   "updateAttachmentUIFailed": () => (/* binding */ updateAttachmentUIFailed),
 /* harmony export */   "updateBulkSavingsDisplay": () => (/* binding */ updateBulkSavingsDisplay),
@@ -1848,6 +1902,85 @@ const syncAttachmentFileSizeModel = (attachmentID, { bytes = null, humanReadable
   if (Object.keys(attrs).length) model.set(attrs);
 };
 
+/**
+ * Update File name / File type rows in the media modal or attachment details.
+ *
+ * @param {Element|null} contextEl
+ * @param {{ filename?: string|null, mime?: string|null, url?: string|null }} identity
+ * @returns {boolean}
+ */
+const updateAttachmentIdentityDisplay = (contextEl, { filename = null, mime = null, url = null } = {}) => {
+  const root =
+    contextEl?.closest?.('.attachment-details') ||
+    contextEl?.closest?.('.media-modal') ||
+    contextEl?.closest?.('.edit-attachment-frame') ||
+    document;
+
+  let updated = false;
+
+  const setLabeledValue = (selector, value) => {
+    if (!value) return;
+    root.querySelectorAll(selector).forEach((el) => {
+      const strong = el.querySelector('strong');
+      if (strong) {
+        el.innerHTML = `${strong.outerHTML} ${value}`;
+      } else {
+        el.textContent = value;
+      }
+      updated = true;
+    });
+  };
+
+  setLabeledValue('.attachment-info .filename, .details .filename', filename);
+  setLabeledValue('.attachment-info .file-type, .details .file-type', mime);
+
+  // Live preview thumb (skip when compare is holding a HEIC stand-in data-URL).
+  if (url) {
+    root.querySelectorAll(
+      '.attachment-media-view .thumbnail img, .wp_attachment_image img, img.details-image'
+    ).forEach((img) => {
+      if (img.dataset?.squeezeBeforeDataUrl) return;
+      const sep = String(url).includes('?') ? '&' : '?';
+      img.src = `${url}${sep}_sq=${Date.now()}`;
+      updated = true;
+    });
+  }
+
+  return updated;
+};
+
+/**
+ * Keep Backbone media attachment model in sync after Direct WebP / HEIC rename.
+ *
+ * @param {number|string} attachmentID
+ * @param {{ filename?: string|null, mime?: string|null, url?: string|null }} identity
+ */
+const syncAttachmentIdentityModel = (attachmentID, { filename = null, mime = null, url = null } = {}) => {
+  if (attachmentID == null || typeof wp === 'undefined' || !wp.media?.attachment) return;
+
+  const model = wp.media.attachment(attachmentID);
+  if (!model?.set) return;
+
+  const attrs = {};
+  if (filename) {
+    attrs.filename = filename;
+    attrs.name = filename;
+  }
+  if (mime) {
+    attrs.mime = mime;
+    const slash = String(mime).indexOf('/');
+    if (slash > 0) {
+      attrs.type = mime.slice(0, slash);
+      attrs.subtype = mime.slice(slash + 1);
+    }
+  }
+  if (url) {
+    attrs.url = url;
+    attrs.link = url;
+  }
+  if (Object.keys(attrs).length) model.set(attrs);
+};
+
 const base64SizeInBytes = (base64) => {
   if (!base64 || typeof base64 !== 'string') return 0;
   // Remove data URL prefix if present
@@ -1867,13 +2000,51 @@ const base64SizeInBytes = (base64) => {
  * @returns {boolean}
  */
 const isSupportedImageFormat = (attachmentType, attachmentSubType) => {
-  const allowedMimeTypes = ['jpeg', 'png', 'webp', 'avif'];
-  return attachmentType === 'image' && allowedMimeTypes.includes(attachmentSubType);
+  // heic/heif: accepted on upload so we can decode → JPEG/WebP before transfer.
+  const allowedMimeTypes = ['jpeg', 'png', 'webp', 'avif', 'heic', 'heif'];
+  const sub = String(attachmentSubType || '').toLowerCase().replace('x-adobe-', '');
+  return attachmentType === 'image' && (
+    allowedMimeTypes.includes(sub)
+    || sub.includes('heic')
+    || sub.includes('heif')
+  );
+};
+
+/**
+ * Whether this MIME subtype is enabled under Image formats checkboxes.
+ * When compress_formats is absent (unit tests / incomplete localize), treat as enabled.
+ * @param {string} attachmentSubType e.g. 'jpeg', 'heic'
+ * @param {object|null} compressOptions
+ * @returns {boolean}
+ */
+const isCompressFormatEnabled = (attachmentSubType, compressOptions = null) => {
+  const formats = compressOptions?.compress_formats;
+  if (!formats || typeof formats !== 'object') {
+    return true;
+  }
+  const sub = String(attachmentSubType || '').toLowerCase().replace('x-adobe-', '');
+  if (sub.includes('heic') || sub.includes('heif')) {
+    return Boolean(formats.heic);
+  }
+  const key = sub === 'jpeg' ? 'jpg' : sub;
+  return Boolean(formats[key]);
+};
+
+/**
+ * Whether the HEIC/HEIF format checkbox is enabled in plugin settings.
+ * @param {object|null} compressOptions
+ * @returns {boolean}
+ */
+const isHeicFormatEnabled = (compressOptions = null) => {
+  return isCompressFormatEnabled('heic', compressOptions);
 };
 
 const maybeCompressAttachment = (attachmentType, attachmentSubType, compressOptions = null) => {
   const isAutoCompress = compressOptions?.auto_compress ?? true;
-  return isSupportedImageFormat(attachmentType, attachmentSubType) && isAutoCompress;
+  if (!isSupportedImageFormat(attachmentType, attachmentSubType) || !isAutoCompress) {
+    return false;
+  }
+  return isCompressFormatEnabled(attachmentSubType, compressOptions);
 };
 
 const base64ToBlob = (base64, type = 'image/jpeg') => {
@@ -1910,8 +2081,8 @@ function resolveCompressedUploadTarget(file, compressOptions = {}, base64Obj = n
   const name = file?.name || 'image.jpg';
   const type = file?.type || 'image/jpeg';
   const alreadyWebp = type === 'image/webp' || /\.webp$/i.test(name);
-  // Direct WebP only rewrites JPEG/PNG. AVIF stays AVIF — renaming AVIF bytes to
-  // .webp makes the Media Library show a broken image and breaks Compare.
+  // AVIF stays AVIF — renaming AVIF bytes to .webp breaks the Media Library / Compare.
+  // HEIC uses base64Obj.isDirectWebp after a dedicated decode→WebP path (not canvas).
   const isAvif = type === 'image/avif' || /\.avif$/i.test(name);
   const wantDirectWebp = !!(
     base64Obj?.isDirectWebp
@@ -1919,6 +2090,17 @@ function resolveCompressedUploadTarget(file, compressOptions = {}, base64Obj = n
   );
 
   if (!wantDirectWebp) {
+    // HEIC decode yields JPEG; keep .heic name → GF/WP reject (extension vs content mismatch).
+    const isHeic =
+      /\.hei[cf]$/i.test(name)
+      || /heic|heif/i.test(String(type));
+    if (isHeic) {
+      return {
+        name: String(name).replace(/\.hei[cf]$/i, '.jpg'),
+        type: 'image/jpeg',
+        isDirectWebp: false,
+      };
+    }
     return { name, type, isDirectWebp: false };
   }
 
@@ -2020,6 +2202,10 @@ const extendAttachment = async (attachment, file) => {
 const getFileFromUrl = async (url, filename, format) => {
   const response = await fetch(url);
   const blob = await response.blob();
+  // Soft 404 pages are text/html; forcing image/* MIME would break HEIC/WebP decoders.
+  if (!response.ok) {
+    throw new Error(`Failed to fetch image (${response.status}): ${url}`);
+  }
   const mimeType = format ? `image/${format}` : blob.type;
   return new File([blob], filename, { type: mimeType });
 }
@@ -2046,7 +2232,10 @@ function isFileFailedAfterCompression(file) {
 }
 
 function isImageFile(file) {
-  return file.type?.startsWith('image/');
+  if (file?.type?.startsWith('image/')) return true;
+  // Some browsers omit MIME for HEIC — detect by extension.
+  const name = String(file?.name || '').toLowerCase();
+  return /\.hei[cf]$/i.test(name);
 }
 
 function getNativeFile(pluploadFile) {
@@ -2276,13 +2465,32 @@ function restartUploader(up) {
 }
 
 async function maybeBackupOriginal(file, compressOptions) {
-  const isDirectWebp = compressOptions?.direct_webp
-    && file.type !== 'image/webp'
-    && file.type !== 'image/avif';
-  if (isDirectWebp) {
-    return await Squeeze.convertFileToWebp(file);
+  const name = String(file?.name || '');
+  const type = String(file?.type || '');
+  const alreadyWebpOrAvif = type === 'image/webp'
+    || type === 'image/avif'
+    || /\.webp$/i.test(name)
+    || /\.avif$/i.test(name);
+  const isDirectWebp = !!(compressOptions?.direct_webp && !alreadyWebpOrAvif);
+
+  if (!isDirectWebp) {
+    return file;
   }
-  return file;
+
+  // Direct WebP bak must be WebP (photo.bak.webp). HEIC cannot go through canvas convertFileToWebp.
+  // Returning raw HEIC also breaks PHP: HEIC is often smaller than squeezed WebP, so
+  // update_attachment aborts with "larger than original" before writing the bak.
+  try {
+    const { isHeicFile, convertHeicToWebpFile } = await Promise.all(/*! import() */[__webpack_require__.e("assets_js_memory_js"), __webpack_require__.e("assets_js_heic_js-_69c90")]).then(__webpack_require__.bind(__webpack_require__, /*! ./heic.js */ "./assets/js/heic.js"));
+    if (isHeicFile(file)) {
+      return await convertHeicToWebpFile(file, { quality: 100 });
+    }
+  } catch (e) {
+    console.error('[Squeeze] HEIC backup conversion failed:', e);
+    throw e;
+  }
+
+  return await Squeeze.convertFileToWebp(file);
 }
 
 function handleCompressionError(error, up, pluploadFile) {
@@ -2705,6 +2913,9 @@ function bindUploadHooks(uploader, compressOptions) {
 /******/ 		return module.exports;
 /******/ 	}
 /******/ 	
+/******/ 	// expose the modules object (__webpack_modules__)
+/******/ 	__webpack_require__.m = __webpack_modules__;
+/******/ 	
 /************************************************************************/
 /******/ 	/* webpack/runtime/define property getters */
 /******/ 	(() => {
@@ -2718,9 +2929,88 @@ function bindUploadHooks(uploader, compressOptions) {
 /******/ 		};
 /******/ 	})();
 /******/ 	
+/******/ 	/* webpack/runtime/ensure chunk */
+/******/ 	(() => {
+/******/ 		__webpack_require__.f = {};
+/******/ 		// This file contains only the entry chunk.
+/******/ 		// The chunk loading function for additional chunks
+/******/ 		__webpack_require__.e = (chunkId) => {
+/******/ 			return Promise.all(Object.keys(__webpack_require__.f).reduce((promises, key) => {
+/******/ 				__webpack_require__.f[key](chunkId, promises);
+/******/ 				return promises;
+/******/ 			}, []));
+/******/ 		};
+/******/ 	})();
+/******/ 	
+/******/ 	/* webpack/runtime/get javascript chunk filename */
+/******/ 	(() => {
+/******/ 		// This function allow to reference async chunks
+/******/ 		__webpack_require__.u = (chunkId) => {
+/******/ 			// return url for filenames based on template
+/******/ 			return "" + chunkId + ".bundle.js";
+/******/ 		};
+/******/ 	})();
+/******/ 	
+/******/ 	/* webpack/runtime/global */
+/******/ 	(() => {
+/******/ 		__webpack_require__.g = (function() {
+/******/ 			if (typeof globalThis === 'object') return globalThis;
+/******/ 			try {
+/******/ 				return this || new Function('return this')();
+/******/ 			} catch (e) {
+/******/ 				if (typeof window === 'object') return window;
+/******/ 			}
+/******/ 		})();
+/******/ 	})();
+/******/ 	
 /******/ 	/* webpack/runtime/hasOwnProperty shorthand */
 /******/ 	(() => {
 /******/ 		__webpack_require__.o = (obj, prop) => (Object.prototype.hasOwnProperty.call(obj, prop))
+/******/ 	})();
+/******/ 	
+/******/ 	/* webpack/runtime/load script */
+/******/ 	(() => {
+/******/ 		var inProgress = {};
+/******/ 		// data-webpack is not used as build has no uniqueName
+/******/ 		// loadScript function to load a script via script tag
+/******/ 		__webpack_require__.l = (url, done, key, chunkId) => {
+/******/ 			if(inProgress[url]) { inProgress[url].push(done); return; }
+/******/ 			var script, needAttach;
+/******/ 			if(key !== undefined) {
+/******/ 				var scripts = document.getElementsByTagName("script");
+/******/ 				for(var i = 0; i < scripts.length; i++) {
+/******/ 					var s = scripts[i];
+/******/ 					if(s.getAttribute("src") == url) { script = s; break; }
+/******/ 				}
+/******/ 			}
+/******/ 			if(!script) {
+/******/ 				needAttach = true;
+/******/ 				script = document.createElement('script');
+/******/ 		
+/******/ 				script.charset = 'utf-8';
+/******/ 				script.timeout = 120;
+/******/ 				if (__webpack_require__.nc) {
+/******/ 					script.setAttribute("nonce", __webpack_require__.nc);
+/******/ 				}
+/******/ 		
+/******/ 				script.src = url;
+/******/ 			}
+/******/ 			inProgress[url] = [done];
+/******/ 			var onScriptComplete = (prev, event) => {
+/******/ 				// avoid mem leaks in IE.
+/******/ 				script.onerror = script.onload = null;
+/******/ 				clearTimeout(timeout);
+/******/ 				var doneFns = inProgress[url];
+/******/ 				delete inProgress[url];
+/******/ 				script.parentNode && script.parentNode.removeChild(script);
+/******/ 				doneFns && doneFns.forEach((fn) => (fn(event)));
+/******/ 				if(prev) return prev(event);
+/******/ 			}
+/******/ 			var timeout = setTimeout(onScriptComplete.bind(null, undefined, { type: 'timeout', target: script }), 120000);
+/******/ 			script.onerror = onScriptComplete.bind(null, script.onerror);
+/******/ 			script.onload = onScriptComplete.bind(null, script.onload);
+/******/ 			needAttach && document.head.appendChild(script);
+/******/ 		};
 /******/ 	})();
 /******/ 	
 /******/ 	/* webpack/runtime/make namespace object */
@@ -2732,6 +3022,116 @@ function bindUploadHooks(uploader, compressOptions) {
 /******/ 			}
 /******/ 			Object.defineProperty(exports, '__esModule', { value: true });
 /******/ 		};
+/******/ 	})();
+/******/ 	
+/******/ 	/* webpack/runtime/publicPath */
+/******/ 	(() => {
+/******/ 		var scriptUrl;
+/******/ 		if (__webpack_require__.g.importScripts) scriptUrl = __webpack_require__.g.location + "";
+/******/ 		var document = __webpack_require__.g.document;
+/******/ 		if (!scriptUrl && document) {
+/******/ 			if (document.currentScript)
+/******/ 				scriptUrl = document.currentScript.src;
+/******/ 			if (!scriptUrl) {
+/******/ 				var scripts = document.getElementsByTagName("script");
+/******/ 				if(scripts.length) scriptUrl = scripts[scripts.length - 1].src
+/******/ 			}
+/******/ 		}
+/******/ 		// When supporting browsers where an automatic publicPath is not supported you must specify an output.publicPath manually via configuration
+/******/ 		// or pass an empty string ("") and set the __webpack_public_path__ variable from your code to use your own logic.
+/******/ 		if (!scriptUrl) throw new Error("Automatic publicPath is not supported in this browser");
+/******/ 		scriptUrl = scriptUrl.replace(/#.*$/, "").replace(/\?.*$/, "").replace(/\/[^\/]+$/, "/");
+/******/ 		__webpack_require__.p = scriptUrl;
+/******/ 	})();
+/******/ 	
+/******/ 	/* webpack/runtime/jsonp chunk loading */
+/******/ 	(() => {
+/******/ 		__webpack_require__.b = document.baseURI || self.location.href;
+/******/ 		
+/******/ 		// object to store loaded and loading chunks
+/******/ 		// undefined = chunk not loaded, null = chunk preloaded/prefetched
+/******/ 		// [resolve, reject, Promise] = chunk loading, 0 = chunk loaded
+/******/ 		var installedChunks = {
+/******/ 			"admin": 0
+/******/ 		};
+/******/ 		
+/******/ 		__webpack_require__.f.j = (chunkId, promises) => {
+/******/ 				// JSONP chunk loading for javascript
+/******/ 				var installedChunkData = __webpack_require__.o(installedChunks, chunkId) ? installedChunks[chunkId] : undefined;
+/******/ 				if(installedChunkData !== 0) { // 0 means "already installed".
+/******/ 		
+/******/ 					// a Promise means "currently loading".
+/******/ 					if(installedChunkData) {
+/******/ 						promises.push(installedChunkData[2]);
+/******/ 					} else {
+/******/ 						if(true) { // all chunks have JS
+/******/ 							// setup Promise in chunk cache
+/******/ 							var promise = new Promise((resolve, reject) => (installedChunkData = installedChunks[chunkId] = [resolve, reject]));
+/******/ 							promises.push(installedChunkData[2] = promise);
+/******/ 		
+/******/ 							// start chunk loading
+/******/ 							var url = __webpack_require__.p + __webpack_require__.u(chunkId);
+/******/ 							// create error before stack unwound to get useful stacktrace later
+/******/ 							var error = new Error();
+/******/ 							var loadingEnded = (event) => {
+/******/ 								if(__webpack_require__.o(installedChunks, chunkId)) {
+/******/ 									installedChunkData = installedChunks[chunkId];
+/******/ 									if(installedChunkData !== 0) installedChunks[chunkId] = undefined;
+/******/ 									if(installedChunkData) {
+/******/ 										var errorType = event && (event.type === 'load' ? 'missing' : event.type);
+/******/ 										var realSrc = event && event.target && event.target.src;
+/******/ 										error.message = 'Loading chunk ' + chunkId + ' failed.\n(' + errorType + ': ' + realSrc + ')';
+/******/ 										error.name = 'ChunkLoadError';
+/******/ 										error.type = errorType;
+/******/ 										error.request = realSrc;
+/******/ 										installedChunkData[1](error);
+/******/ 									}
+/******/ 								}
+/******/ 							};
+/******/ 							__webpack_require__.l(url, loadingEnded, "chunk-" + chunkId, chunkId);
+/******/ 						} else installedChunks[chunkId] = 0;
+/******/ 					}
+/******/ 				}
+/******/ 		};
+/******/ 		
+/******/ 		// no prefetching
+/******/ 		
+/******/ 		// no preloaded
+/******/ 		
+/******/ 		// no HMR
+/******/ 		
+/******/ 		// no HMR manifest
+/******/ 		
+/******/ 		// no on chunks loaded
+/******/ 		
+/******/ 		// install a JSONP callback for chunk loading
+/******/ 		var webpackJsonpCallback = (parentChunkLoadingFunction, data) => {
+/******/ 			var [chunkIds, moreModules, runtime] = data;
+/******/ 			// add "moreModules" to the modules object,
+/******/ 			// then flag all "chunkIds" as loaded and fire callback
+/******/ 			var moduleId, chunkId, i = 0;
+/******/ 			if(chunkIds.some((id) => (installedChunks[id] !== 0))) {
+/******/ 				for(moduleId in moreModules) {
+/******/ 					if(__webpack_require__.o(moreModules, moduleId)) {
+/******/ 						__webpack_require__.m[moduleId] = moreModules[moduleId];
+/******/ 					}
+/******/ 				}
+/******/ 				if(runtime) var result = runtime(__webpack_require__);
+/******/ 			}
+/******/ 			if(parentChunkLoadingFunction) parentChunkLoadingFunction(data);
+/******/ 			for(;i < chunkIds.length; i++) {
+/******/ 				chunkId = chunkIds[i];
+/******/ 				if(__webpack_require__.o(installedChunks, chunkId) && installedChunks[chunkId]) {
+/******/ 					installedChunks[chunkId][0]();
+/******/ 				}
+/******/ 				installedChunks[chunkId] = 0;
+/******/ 			}
+/******/ 		
+/******/ 		}
+/******/ 		
+/******/ 		var chunkLoadingGlobal = self["webpackChunk"] = self["webpackChunk"] || [];
+/******/ 		chunkLoadingGlobal.forEach(webpackJsonpCallback.bind(null, 0));
+/******/ 		chunkLoadingGlobal.push = webpackJsonpCallback.bind(null, chunkLoadingGlobal.push.bind(chunkLoadingGlobal));
 /******/ 	})();
 /******/ 	
 /************************************************************************/
@@ -2951,6 +3351,91 @@ __webpack_require__.r(__webpack_exports__);
                         'squeeze'
                     )
                 );
+            });
+        });
+
+        /**
+         * Settings presets — fill existing fields; user still clicks Save Changes.
+         */
+        const PRESETS = {
+            webp_storage: {
+                webp_delivery_mode: 'direct',
+                auto_compress: true,
+                jpeg_quality: 75,
+                webp_quality: 75,
+                max_width: 2560,
+                max_height: '',
+            },
+            blog: {
+                webp_delivery_mode: 'direct',
+                auto_compress: true,
+                jpeg_quality: 72,
+                webp_quality: 72,
+                max_width: 1200,
+                max_height: '',
+            },
+            max_quality: {
+                webp_delivery_mode: 'direct',
+                auto_compress: true,
+                jpeg_quality: 90,
+                webp_quality: 90,
+                avif_quality: 65,
+                max_width: '',
+                max_height: '',
+            },
+        };
+
+        function setSqueezeOptionField(name, value) {
+            if (!settingsForm) return;
+            const checkbox = settingsForm.querySelector(`input[type="checkbox"][name="squeeze_options[${name}]"]`);
+            if (checkbox) {
+                checkbox.checked = !!value;
+                checkbox.dispatchEvent(new Event('change', { bubbles: true }));
+                return;
+            }
+            const radio = settingsForm.querySelector(`input[type="radio"][name="squeeze_options[${name}]"][value="${value}"]`);
+            if (radio) {
+                radio.checked = true;
+                radio.dispatchEvent(new Event('change', { bubbles: true }));
+                return;
+            }
+            const input = settingsForm.querySelector(`[name="squeeze_options[${name}]"]`);
+            if (input) {
+                input.value = value === undefined || value === null ? '' : String(value);
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            // Range sliders often have a paired number display.
+            const range = settingsForm.querySelector(`#squeeze_setting_${name}`);
+            if (range && range !== input && range.type === 'range') {
+                range.value = value === undefined || value === null ? '' : String(value);
+                range.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+        }
+
+        settingsForm?.querySelectorAll('[data-squeeze-preset]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const key = btn.getAttribute('data-squeeze-preset');
+                const preset = PRESETS[key];
+                if (!preset) return;
+                Object.keys(preset).forEach((name) => {
+                    setSqueezeOptionField(name, preset[name]);
+                });
+                syncSqueezeWebpDependentUi();
+            });
+        });
+
+        document.querySelectorAll('.squeeze-env-hint__dismiss').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const wrap = btn.closest('[data-squeeze-env-hint]');
+                const hint = wrap?.getAttribute('data-squeeze-env-hint');
+                if (wrap) wrap.remove();
+                if (!hint || typeof squeezeOptions === 'undefined') return;
+                const body = new FormData();
+                body.append('action', 'squeeze_dismiss_env_hint');
+                body.append('_ajax_nonce', squeezeOptions.nonce);
+                body.append('hint', hint);
+                fetch(squeezeOptions.ajaxUrl, { method: 'POST', credentials: 'same-origin', body });
             });
         });
         if (settingsForm) {

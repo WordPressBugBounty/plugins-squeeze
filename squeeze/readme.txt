@@ -4,7 +4,7 @@ Tags: image compression, webp converter, image optimization, compress images, op
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.8.1
+Stable tag: 1.8.2
 License: GPLv3
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -29,7 +29,13 @@ The result: smaller files, faster page loads, and lower hosting storage—withou
 
 [Squeeze official website](https://pluginarium.com/squeeze/) | [Plugin documentation](https://pluginarium.com/squeeze/squeeze-documentation/)
 
-== 🌟 New in 1.8 ==
+== 🌟 New in 1.8.2 ==
+* **Resize originals** (max width/height) is free for everyone — cap huge phone photos before squeeze and clean up oversized thumbnails after resize.
+* **Settings presets:** one-click recipes on Basic settings (WebP storage, Blog, Max quality).
+* **HEIC/HEIF on upload:** convert iPhone photos in the browser before they hit the Media Library (JPEG normally, or WebP with Direct WebP).
+* **Environment hints** on Settings when Elementor, Gravity Forms, or WP Offload Media / CDN mapping is relevant.
+
+== Also in 1.8 ==
 * **Squeeze form uploads:** compress images in the visitor’s browser on front-end forms — Contact Form 7 (free) and Gravity Forms single- / multi-file fields (Premium).
 * **Safer huge uploads:** soft megapixel limits, skip after-upload thumbnail re-squeeze on oversized files, optional full-size WebP sidecar, and clearer client-compressed markers so precompressed uploads are recognized on attach.
 * **Bulk savings:** site total on Media → Squeeze Bulk Tools (tracked since 1.8.0) and a completion summary after each run.
@@ -50,7 +56,7 @@ The result: smaller files, faster page loads, and lower hosting storage—withou
 * **Settings presets:** one-click recipes (WebP storage, Blog, Max quality).
 * **HEIC/HEIF on upload:** convert iPhone photos in the browser before they hit the Media Library.
 * **Backup option:** Keep a `.bak` copy to restore the original after squeezing.
-* **Formats:** JPEG, PNG, WebP, and AVIF (HEIC/HEIF converted on upload).
+* **Formats:** JPEG, PNG, WebP, AVIF, and optional HEIC/HEIF (converted on upload).
 
 == ⚜️ Premium Features ==
 * **Image comparison** in the Media Library (before/after sizes).
@@ -191,13 +197,13 @@ Smaller images improve LCP and overall speed, reduce bandwidth bills, and free d
 
 = Which formats are supported? =
 
-JPEG, PNG, WebP, and AVIF. GIF files are not squeezed. HEIC/HEIF from iPhones are decoded in the browser on upload (when Squeeze on upload is on): without Direct WebP they become JPEG; with Direct WebP they are encoded straight to WebP using your WebP quality settings. They are not stored as HEIC.
+JPEG, PNG, WebP, AVIF, and HEIC/HEIF (when selected under Image formats). GIF files are not squeezed. HEIC/HEIF from iPhones are converted in the browser on Media Library upload when **Squeeze on upload** is enabled and HEIC/HEIF is selected (JPEG normally, or WebP with Direct WebP, including backups). When Squeeze on upload is off or HEIC/HEIF is unchecked, HEIC is left as-is so WordPress 7.1 core HEIC/HDR can handle it, or you can Squeeze manually later (only when HEIC/HEIF is selected).
 
 = Does Squeeze work with WordPress 7.1 client-side media processing? =
 
 Yes. While **Squeeze on upload** is enabled, Squeeze turns off WordPress 7.1’s built-in browser image processing so Gutenberg uploads use Squeeze quality, Direct WebP, backups, and thumbnail overwrite. Firefox and Safari already use the server upload path.
 
-With **Squeeze on upload** on, Squeeze converts HEIC/HEIF in the browser before upload. To use WordPress 7.1’s own HEIC pipeline and HDR thumbnail gain maps instead, turn Squeeze on upload off. Bulk and manual squeeze of already-uploaded `.heic` attachments is not supported.
+On Media Library upload with **Squeeze on upload** enabled and HEIC/HEIF selected under Image formats, Squeeze converts HEIC/HEIF in the browser to JPEG or WebP (with your quality settings, Direct WebP, and backups). WordPress 7.1’s own HEIC/HDR client pipeline is disabled while Squeeze on upload is on — turn Squeeze on upload off (or uncheck HEIC/HEIF) to use core HEIC/HDR instead. Manual Squeeze of already-uploaded `.heic` attachments is available only when HEIC/HEIF is selected and the file is still HEIC on disk.
 
 = Can I compress many images at once? =
 
@@ -279,11 +285,15 @@ New to translating WordPress? See the [Polyglots how-to](https://make.wordpress.
 15. Bulk Squeeze from a page (Premium feature)
 
 == Changelog ==
+= 1.8.2 =
+* Resize originals (max width/height) is free for everyone, including oversized-thumbnail cleanup after resize
+* Settings presets: WebP storage, Blog, and Max quality one-click recipes on Basic settings
+* Environment hints on Squeeze settings when Elementor, Gravity Forms, or WP Offload Media / CDN mapping is relevant
+* HEIC/HEIF: convert iPhone photos in the browser on upload — JPEG normally, or straight to WebP with your WebP quality when Direct WebP is on
+
 = 1.8.1 =
-* Security: require upload_files (and edit_post for the target attachment) on restore and related media AJAX actions — nonce alone is not authorization (reported by Naoki Kawahigashi)
+* Security: require upload_files (and edit_post for the target attachment) on restore and related media AJAX actions — nonce alone is not authorization (CVE-2026-110029, reported by Naoki Kawahigashi)
 * Security: stop localizing the Squeeze AJAX nonce on admin/editor screens for users without upload_files
-* Security: reject non-image extensions in per-size AJAX thumbnail uploads
-* Security: upload format validation now uses a hardcoded allowlist; settings saves require manage_options; unknown option keys are stripped on save
 
 = 1.8.0 =
 * Squeeze form uploads: compress visitor images in the browser on Contact Form 7 file fields (free) and Gravity Forms single-/multi-file fields (Premium); separate Basic Settings checkbox from Squeeze on upload
@@ -314,7 +324,7 @@ New to translating WordPress? See the [Polyglots how-to](https://make.wordpress.
 * Fixed admin UI layout in RTL languages (logical CSS insets instead of left/right)
 * WordPress 7.1: disable core client-side media processing while Squeeze on upload is enabled, so Gutenberg uploads keep Squeeze quality, Direct WebP, backups, and thumbnail overwrite
 * Gutenberg: intercept only create uploads to `/wp/v2/media` (skip sideload/finalize)
-* HEIC/HEIF: on-upload conversion added in 1.8.1; older releases left HEIC unsqueezed (turn Squeeze on upload off for WordPress 7.1 core HEIC / HDR)
+* HEIC/HEIF: on-upload conversion added in 1.8.2; older releases left HEIC unsqueezed (turn Squeeze on upload off for WordPress 7.1 core HEIC / HDR)
 = 1.7.13 =
 * Fixed: "Bulk Squeeze from a Page" now compresses Media Library thumbnail sizes and marks attachments as squeezed (previously only the original was written when process=path)
 * Fixed: fatal error on the Settings page when checking WP Offload Media compatibility (SqueezeOffloadMedia class not loaded yet)

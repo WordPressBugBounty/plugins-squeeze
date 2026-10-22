@@ -152,7 +152,7 @@ body {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--squeeze-spacing-xl);
-  align-items: start;
+  align-items: stretch;
 }
 .squeeze-box-bulk-workflows:has(.squeeze-bulk-section--page) .squeeze-bulk-section--library {
   grid-column: 1;
@@ -259,6 +259,7 @@ body {
 .squeeze-bulk-section {
   display: flex;
   flex-direction: column;
+  min-height: 100%;
   background: var(--squeeze-light-color);
   border: 1px solid var(--squeeze-border-color);
   border-radius: var(--squeeze-border-radius-inner);
@@ -610,12 +611,12 @@ body {
 .squeeze-banner__content ul {
   margin: 0.5em 0 0;
   padding-inline-start: 1.2em;
-  font-size: var(--squeeze-font-size-text-small);
+  font-size: var(--squeeze-font-size-text-big);
 }
 .squeeze-banner__title {
   font-weight: 600;
   margin: 0 0 0.35em;
-  font-size: var(--squeeze-font-size-text-small);
+  font-size: var(--squeeze-font-size-text-big);
 }
 .squeeze-banner .squeeze-icon {
   fill: var(--squeeze-text-color);
@@ -880,18 +881,37 @@ body.settings_page_squeeze .squeeze-webp-mode-card {
   border-radius: var(--squeeze-border-radius-inner);
   padding: var(--squeeze-spacing-m);
   cursor: pointer;
-  display: block;
+  display: grid;
+  grid-template-columns: 1.25rem minmax(0, 1fr);
+  column-gap: var(--squeeze-spacing-s);
+  align-items: start;
   background: var(--squeeze-light-color);
   box-sizing: border-box;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+body.settings_page_squeeze .squeeze-webp-mode-card:hover:not(.is-selected) {
+  border-color: var(--squeeze-primary-color);
 }
 body.settings_page_squeeze .squeeze-webp-mode-card.is-selected {
   border-color: var(--squeeze-primary-color);
   background: var(--squeeze-table-color);
+  box-shadow: 0 0 0 1px var(--squeeze-primary-color);
 }
 body.settings_page_squeeze .squeeze-webp-mode-input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
+  grid-column: 1;
+  grid-row: 1 / span 3;
+  align-self: start;
+  margin: 0.2em 0 0;
+  width: 1.15em;
+  height: 1.15em;
+  accent-color: var(--squeeze-primary-color);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+body.settings_page_squeeze .squeeze-webp-mode-badge,
+body.settings_page_squeeze .squeeze-webp-mode-title,
+body.settings_page_squeeze .squeeze-webp-mode-desc {
+  grid-column: 2;
 }
 body.settings_page_squeeze .squeeze-webp-mode-badge {
   display: inline-block;
@@ -965,6 +985,56 @@ body.settings_page_squeeze .squeeze-webp-code-sample .squeeze-webp-pre-note {
   font-size: 11px;
   font-weight: 500;
   color: var(--squeeze-text-secondary-color);
+}
+body.settings_page_squeeze .squeeze-presets__desc {
+  margin: 0 0 var(--squeeze-spacing-s);
+}
+body.settings_page_squeeze .squeeze-presets__buttons {
+  display: flex;
+  flex-direction: column;
+  gap: var(--squeeze-spacing-s);
+}
+body.settings_page_squeeze .squeeze-presets__buttons .button {
+  width: 100%;
+  text-align: center;
+}
+body.settings_page_squeeze .squeeze-env-hints {
+  margin: 0 0 var(--squeeze-spacing-m);
+  display: flex;
+  flex-direction: column;
+  gap: var(--squeeze-spacing-s);
+}
+body.settings_page_squeeze .squeeze-env-hint {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  background: #e8f4fc;
+  border: 1px solid #b6dcfb;
+  border-radius: var(--squeeze-border-radius-inner);
+  font-size: 13px;
+  line-height: 1.5;
+}
+body.settings_page_squeeze .squeeze-env-hint .squeeze-env-hint__icon {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  display: block;
+  object-fit: contain;
+  margin-block-start: 1px;
+}
+body.settings_page_squeeze .squeeze-env-hint .squeeze-notice-body {
+  flex: 1;
+  margin: 0;
+  min-width: 0;
+}
+body.settings_page_squeeze .squeeze-env-hint .squeeze-notice-body p {
+  margin: 0;
+}
+body.settings_page_squeeze .squeeze-env-hint .squeeze-env-hint__dismiss {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 body.settings_page_squeeze .squeeze-offload-sidecar-warning,
 body.settings_page_squeeze .squeeze-offload-htaccess-warning {
@@ -1354,39 +1424,54 @@ body.folded.settings_page_squeeze .squeeze-settings-submit {
   margin-inline-start: 0.5em;
 }
 
-.squeeze-preview-button.is-placeholder {
+.squeeze-preview-button.squeeze-is-placeholder {
   text-align: left;
 }
-.squeeze-compare-teaser {
-  max-width: 28rem;
-  margin: 0 auto;
-  padding: var(--squeeze-spacing-m);
-  background: var(--squeeze-light-color);
-  border: 1px solid var(--squeeze-border-color);
-  border-radius: var(--squeeze-border-radius-inner);
-  box-shadow: var(--squeeze-box-shadow-inner);
-  text-align: center;
+.squeeze-compare-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  vertical-align: middle;
+  line-height: 1;
 }
-.squeeze-compare-teaser__stage {
+.squeeze-compare-toggle .squeeze-icon {
+  display: block;
+  flex-shrink: 0;
+}
+.squeeze-compare-toggle--standalone {
+  margin-inline-start: 1em;
+}
+.squeeze-compare-teaser__toolbar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75em;
+  margin-inline-start: 1em;
+  vertical-align: middle;
+  line-height: 1;
+}
+.squeeze-is-placeholder {
+  margin-inline-start: 0;
+}
+.squeeze-compare-teaser__actions {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+}
+.squeeze-compare-teaser__actions[hidden] {
+  display: none !important;
+}
+.squeeze-compare-teaser__toggle-label {
+  font-weight: 600;
+}
+.attachment-media-view .thumbnail.squeeze-compare-teaser-host {
   position: relative;
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  margin: 0 auto var(--squeeze-spacing-m);
-  border-radius: var(--squeeze-border-radius-inner);
-  overflow: hidden;
-  background: var(--squeeze-table-color);
 }
-.squeeze-compare-teaser__before,
-.squeeze-compare-teaser__after {
+.squeeze-compare-teaser__overlay {
   position: absolute;
-  inset: 0;
-  background-image: var(--squeeze-teaser-image);
-  background-size: cover;
-  background-position: center;
-}
-.squeeze-compare-teaser__after {
-  clip-path: inset(0 0 0 50%);
-  filter: contrast(1.08) saturate(0.85);
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
 }
 .squeeze-compare-teaser__divider {
   position: absolute;
@@ -1397,17 +1482,17 @@ body.folded.settings_page_squeeze .squeeze-settings-submit {
   background: #fff;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
   transform: translateX(-50%);
-  z-index: 1;
 }
 .squeeze-compare-teaser__label {
   position: absolute;
   bottom: 0.5rem;
-  z-index: 2;
+  z-index: 1;
   padding: 0.15em 0.5em;
   border-radius: 0.25rem;
   background: rgba(255, 255, 255, 0.85);
   font-size: 0.75rem;
   font-weight: 600;
+  line-height: 1.4;
   color: var(--squeeze-text-color);
 }
 .squeeze-compare-teaser__label--before {
@@ -1416,19 +1501,25 @@ body.folded.settings_page_squeeze .squeeze-settings-submit {
 .squeeze-compare-teaser__label--after {
   right: 0.5rem;
 }
-.squeeze-compare-teaser__text {
-  margin: 0 0 var(--squeeze-spacing-m);
-  color: var(--squeeze-text-secondary-color);
+.squeeze-compare-teaser__overlay .squeeze-compare-teaser__text {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 1;
+  margin: 0;
+  padding: 0.4em 0.75em;
+  max-width: calc(100% - 2rem);
+  transform: translate(-50%, -50%);
+  border-radius: 0.25rem;
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--squeeze-text-color);
   font-size: var(--squeeze-font-size-text-small);
-}
-.attachment-media-preview .squeeze-compare-teaser,
-.media-modal .squeeze-compare-teaser {
-  margin-top: var(--squeeze-spacing-m);
+  line-height: 1.4;
+  text-align: center;
 }
 .squeeze-upgrade-features {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 15rem));
-  justify-content: center;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--squeeze-spacing-m);
   width: 100%;
   max-width: none;
@@ -1456,6 +1547,11 @@ body.folded.settings_page_squeeze .squeeze-settings-submit {
   margin: 0;
   color: var(--squeeze-text-secondary-color);
   font-size: var(--squeeze-font-size-text-small);
+}
+@media (max-width: 1200px) {
+  .squeeze-upgrade-features {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 @media (max-width: 782px) {
   .squeeze-upgrade-features {

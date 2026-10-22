@@ -578,6 +578,9 @@ class SqueezeSettings extends SqueezeInit {
         ?>
 
                     <section id="squeeze_basic" class="squeeze-settings-basic">
+                        <?php 
+        $this->render_environment_hints();
+        ?>
                         <div class="squeeze-settings-layout">
                             <div class="squeeze-settings-main">
                                 <div class="squeeze-card squeeze-card--settings">
@@ -802,7 +805,6 @@ class SqueezeSettings extends SqueezeInit {
         $features = array(
             array('icon-feature-compare.svg', __( 'Image Comparison', 'squeeze' ), __( 'Slide between the original and squeezed image in the Media Library so you can judge quality before you commit.', 'squeeze' )),
             array('icon-feature-bulk-page.svg', __( 'Bulk Squeeze from a Page', 'squeeze' ), __( 'Paste the URL of a slow page and squeeze every image on it — the page PageSpeed complains about.', 'squeeze' )),
-            array('icon-resize.svg', __( 'Resize Original Image', 'squeeze' ), __( 'Cap original width and height so huge phone photos never land full-size on your server.', 'squeeze' )),
             array('icon-feature-cloudflare.svg', __( 'CDN URL mapping', 'squeeze' ), __( 'Map CDN URLs back to local files so Squeeze still finds and compresses Offload Media / CDN images.', 'squeeze' )),
             array('icon-feature-elementor.svg', __( 'Elementor on upload', 'squeeze' ), __( 'Compress images in the browser when they are uploaded through Elementor, before they hit your media library.', 'squeeze' )),
             array('icon-feature-gravity-forms.svg', __( 'Gravity Forms uploads', 'squeeze' ), __( 'Compress visitor photos in the browser on Gravity Forms single- and multi-file fields before they hit your server.', 'squeeze' ))
@@ -1038,34 +1040,28 @@ class SqueezeSettings extends SqueezeInit {
         );
         add_settings_field(
             'squeeze_setting_max_width',
-            __( 'Max. image width', 'squeeze' ) . self::$SqueezeHelpers->get_hint( __( 'Limit a width of an original image. Leave this field empty if you do not want to crop the image by width.', 'squeeze' ) ),
+            __( 'Max. image width', 'squeeze' ) . ' ' . self::$SqueezeHelpers->get_new_tag() . self::$SqueezeHelpers->get_hint( __( 'Limit a width of an original image. Leave this field empty if you do not want to crop the image by width.', 'squeeze' ) ),
             [$this, 'options_callback'],
             'squeeze_options',
             'squeeze_basic_limits',
             array(
-                'label_for'   => 'max_width',
-                'class'       => 'squeeze_setting_max_width squeeze-settings-row squeeze-inline-limit',
-                'type'        => 'placeholder',
-                'input_type'  => 'number',
-                'units'       => 'px',
-                'description' => __( 'Cap how wide original uploads can be before Squeeze compresses them.', 'squeeze' ),
-                'utm_content' => 'settings_placeholder_max_width',
+                'label_for' => 'max_width',
+                'class'     => 'squeeze_setting_max_width squeeze-settings-row squeeze-inline-limit',
+                'type'      => 'number',
+                'units'     => 'px',
             )
         );
         add_settings_field(
             'squeeze_setting_max_height',
-            __( 'Max. image height', 'squeeze' ) . self::$SqueezeHelpers->get_hint( __( 'Limit a height of an original image. Leave this field empty if you do not want to crop the image by height.', 'squeeze' ) ),
+            __( 'Max. image height', 'squeeze' ) . ' ' . self::$SqueezeHelpers->get_new_tag() . self::$SqueezeHelpers->get_hint( __( 'Limit a height of an original image. Leave this field empty if you do not want to crop the image by height.', 'squeeze' ) ),
             [$this, 'options_callback'],
             'squeeze_options',
             'squeeze_basic_limits',
             array(
-                'label_for'   => 'max_height',
-                'class'       => 'squeeze_setting_max_height squeeze-settings-row squeeze-inline-limit',
-                'type'        => 'placeholder',
-                'input_type'  => 'number',
-                'units'       => 'px',
-                'description' => __( 'Cap how tall original uploads can be before Squeeze compresses them.', 'squeeze' ),
-                'utm_content' => 'settings_placeholder_max_height',
+                'label_for' => 'max_height',
+                'class'     => 'squeeze_setting_max_height squeeze-settings-row squeeze-inline-limit',
+                'type'      => 'number',
+                'units'     => 'px',
             )
         );
         add_settings_field(
@@ -1500,7 +1496,7 @@ class SqueezeSettings extends SqueezeInit {
         echo ( $advanced_open ? ' open' : '' );
         ?>>
                     <summary class="squeeze-webp-advanced-summary"><?php 
-        esc_html_e( 'Advanced delivery methods', 'squeeze' );
+        esc_html_e( 'Legacy delivery methods', 'squeeze' );
         ?></summary>
                     <div class="squeeze-webp-advanced-body">
                         <p class="squeeze-webp-advanced-intro"><?php 
@@ -1652,6 +1648,117 @@ class SqueezeSettings extends SqueezeInit {
     }
 
     /**
+     * Free one-click recipes that fill existing settings fields (save still required).
+     */
+    public function render_settings_presets() {
+        ?>
+        <div class="squeeze-card squeeze-card--aside squeeze-presets" role="group" aria-label="<?php 
+        esc_attr_e( 'Settings presets', 'squeeze' );
+        ?>">
+            <div class="squeeze-card-header">
+                <h2 class="squeeze-card-title"><?php 
+        esc_html_e( 'Presets', 'squeeze' );
+        ?> <?php 
+        echo self::$SqueezeHelpers->get_new_tag();
+        // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in get_new_tag()
+        ?></h2>
+            </div>
+            <div class="squeeze-card-body">
+                <p class="squeeze-presets__desc description"><?php 
+        esc_html_e( 'Fill the form with a common recipe, then click Save Changes.', 'squeeze' );
+        ?></p>
+                <div class="squeeze-presets__buttons">
+                    <button type="button" class="button squeeze-preset-btn" data-squeeze-preset="webp_storage">
+                        <?php 
+        esc_html_e( 'WebP storage', 'squeeze' );
+        ?>
+                    </button>
+                    <button type="button" class="button squeeze-preset-btn" data-squeeze-preset="blog">
+                        <?php 
+        esc_html_e( 'Blog', 'squeeze' );
+        ?>
+                    </button>
+                    <button type="button" class="button squeeze-preset-btn" data-squeeze-preset="max_quality">
+                        <?php 
+        esc_html_e( 'Max quality', 'squeeze' );
+        ?>
+                    </button>
+                </div>
+            </div>
+        </div>
+        <?php 
+    }
+
+    /**
+     * Dismissible hints when Elementor / Gravity Forms / Offload (or CDN field) are relevant.
+     */
+    public function render_environment_hints() {
+        if ( !current_user_can( 'manage_options' ) ) {
+            return;
+        }
+        $user_id = get_current_user_id();
+        $dismissed = ( $user_id ? (array) get_user_meta( $user_id, 'squeeze_env_hints_dismissed', true ) : array() );
+        if ( !is_array( $dismissed ) ) {
+            $dismissed = array();
+        }
+        $hints = array();
+        $elementor_active = did_action( 'elementor/loaded' ) || class_exists( '\\Elementor\\Plugin', false );
+        if ( $elementor_active && empty( $dismissed['elementor'] ) ) {
+            $hints['elementor'] = sprintf( 
+                /* translators: %s: Upgrade URL */
+                __( 'Elementor is active. Premium adds Squeeze on upload inside the Elementor editor. <a href="%s">Upgrade</a>', 'squeeze' ),
+                esc_url( self::get_checkout_url( 'env_hint_elementor' ) )
+             );
+        }
+        $gf_active = class_exists( 'GFForms', false ) || class_exists( 'GFCommon', false ) || function_exists( 'gravity_form' );
+        if ( $gf_active && empty( $dismissed['gravity_forms'] ) ) {
+            $hints['gravity_forms'] = sprintf( 
+                /* translators: %s: Upgrade URL */
+                __( 'Gravity Forms is active. Premium compresses GF file uploads in the browser. Contact Form 7 is free. <a href="%s">Upgrade</a>', 'squeeze' ),
+                esc_url( self::get_checkout_url( 'env_hint_gravity_forms' ) )
+             );
+        }
+        $offload_active = class_exists( __NAMESPACE__ . '\\SqueezeOffloadMedia', false ) && SqueezeOffloadMedia::is_active();
+        if ( $offload_active && empty( $dismissed['offload'] ) ) {
+            $hints['offload'] = sprintf( 
+                /* translators: %s: Upgrade URL */
+                __( 'WP Offload Media is active. Prefer Direct WebP. Premium CDN URL mapping helps Squeeze find Offload / CDN files. <a href="%s">Upgrade</a>', 'squeeze' ),
+                esc_url( self::get_checkout_url( 'env_hint_offload' ) )
+             );
+        }
+        if ( empty( $hints ) ) {
+            return;
+        }
+        $icons = array(
+            'elementor'     => 'icon-feature-elementor.svg',
+            'gravity_forms' => 'icon-feature-gravity-forms.svg',
+        );
+        echo '<div class="squeeze-env-hints">';
+        foreach ( $hints as $key => $message ) {
+            $icon_html = '';
+            if ( !empty( $icons[$key] ) ) {
+                $icon_html = sprintf( '<img class="squeeze-env-hint__icon" src="%s" alt="" width="28" height="28" decoding="async" />', esc_url( self::$PLUGIN_URL . 'assets/images/' . $icons[$key] ) );
+            }
+            printf(
+                '<div class="squeeze-notice squeeze-notice--info squeeze-env-hint" data-squeeze-env-hint="%1$s" role="status">' . '%2$s' . '<div class="squeeze-notice-body"><p>%3$s</p></div>' . '<button type="button" class="button-link squeeze-env-hint__dismiss" aria-label="%4$s">%5$s</button>' . '</div>',
+                esc_attr( $key ),
+                $icon_html,
+                // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built above with esc_url()
+                wp_kses( $message, array(
+                    'a' => array(
+                        'href'   => array(),
+                        'target' => array(),
+                        'rel'    => array(),
+                    ),
+                ) ),
+                esc_attr__( 'Dismiss', 'squeeze' ),
+                esc_html__( 'Dismiss', 'squeeze' )
+            );
+        }
+        echo '</div>';
+    }
+
+    /**
      * Sidebar summary on Basic settings (read-only hints).
      */
     public function render_basic_settings_sidebar() {
@@ -1668,6 +1775,7 @@ class SqueezeSettings extends SqueezeInit {
         }
         $upload_on = !empty( $options['auto_compress'] );
         $backup_on = !empty( $options['backup_original'] );
+        $this->render_settings_presets();
         ?>
         <div class="squeeze-card squeeze-card--aside">
             <div class="squeeze-card-header">
@@ -1962,6 +2070,10 @@ class SqueezeSettings extends SqueezeInit {
                     echo '<div class="squeeze-suboption squeeze-format-chip ' . (( $is_direct_webp && $key === 'webp' ? 'squeeze-disabled' : '' )) . '">';
                     echo "<input class='squeeze-ios8-switch' id='squeeze_setting_" . esc_attr( $label_for ) . "_" . esc_attr( $key ) . "' name='squeeze_options[" . esc_attr( $label_for ) . "][" . esc_attr( $key ) . "]' type='checkbox' " . checked( array_key_exists( $key, $value ), true, false ) . " /> ";
                     echo "<label for='squeeze_setting_" . esc_attr( $label_for ) . "_" . esc_attr( $key ) . "'>" . esc_html( $key ) . "</label>";
+                    if ( 'heic' === $key ) {
+                        echo ' ' . self::$SqueezeHelpers->get_new_tag();
+                        // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in get_new_tag()
+                    }
                     if ( $is_direct_webp && $key === 'webp' ) {
                         echo '<span class="squeeze-hint">' . __( '(mandatory when Direct WebP is enabled)', 'squeeze' ) . '</span>';
                     }
@@ -2023,7 +2135,7 @@ class SqueezeSettings extends SqueezeInit {
     }
 
     public function setting_upgrade_desc() {
-        echo '<p>' . esc_html__( 'Premium adds comparison, page-level bulk squeeze, resize limits, CDN mapping, Elementor upload compression, and Gravity Forms form uploads — still entirely in your browser, with no external servers.', 'squeeze' ) . '</p>';
+        echo '<p>' . esc_html__( 'Premium adds comparison, page-level bulk squeeze, CDN mapping, Elementor upload compression, and Gravity Forms form uploads — still entirely in your browser, with no external servers.', 'squeeze' ) . '</p>';
     }
 
     public function setting_license_desc() {
@@ -2063,10 +2175,7 @@ class SqueezeSettings extends SqueezeInit {
     }
 
     public function add_custom_field_to_attachment( $form_fields, $post ) {
-        $all_formats = self::ALLOWED_IMAGE_FORMATS;
-        $all_mimes = self::$SqueezeHelpers->get_image_formats( true, $all_formats );
-        if ( in_array( $post->post_mime_type, $all_mimes ) ) {
-            $selected_mimes = self::$SqueezeHelpers->get_image_formats( true );
+        if ( self::$SqueezeHelpers->is_ui_supported_image_mime( $post->post_mime_type ) ) {
             $is_compressed = get_post_meta( $post->ID, 'squeeze_is_compressed', true );
             $compression_failed = get_post_meta( $post->ID, 'squeeze_compression_failed', true );
             $can_restore = self::$SqueezeHelpers->can_restore( $post->ID );
@@ -2076,10 +2185,11 @@ class SqueezeSettings extends SqueezeInit {
                 $excluded_images = self::$SqueezeHelpers->get_excluded_images();
                 $is_excluded = self::$SqueezeHelpers->is_excluded_image( $url, $excluded_images );
             }
+            $format_enabled = self::$SqueezeHelpers->is_compress_format_enabled_for_mime( $post->post_mime_type );
             $form_fields['squeeze_is_compressed'] = array(
                 'label' => __( 'Squeeze', 'squeeze' ),
                 'input' => 'html',
-                'html'  => ( !in_array( $post->post_mime_type, $selected_mimes ) ? '<span class="squeeze_status"><span style="padding-top: 0; line-height: 1; color: gray;" class="dashicons dashicons-info"></span>&nbsp;' . __( 'Image format is not selected for compression in the plugin settings', 'squeeze' ) . '</span><br>' : (( $is_excluded ? '<span class="squeeze_status"><span style="padding-top: 0; line-height: 1; color: #6c757d;" class="dashicons dashicons-hidden"></span>&nbsp;' . __( 'Image is excluded from compression', 'squeeze' ) . ' (' . esc_html__( 'found substring: ', 'squeeze' ) . $is_excluded['exclude_reason'] . ')</span>' : (( $compression_failed === 'larger_than_original' ? '<p><span class="squeeze_status"><span style="padding-top: 0; line-height: 1; color: #FFA500;" class="dashicons dashicons-warning"></span>&nbsp;' . sprintf( __( 'Could not compress — result was larger than original. Try <a href="%s" target="_blank">adjusting compression settings</a>, then re-squeeze.', 'squeeze' ), self::$SETTINGS_URL . '#squeeze_' . pathinfo( get_attached_file( $post->ID ), PATHINFO_EXTENSION ) ) . '</span></p>' . (( $can_restore ? '<p><button name="squeeze_restore" type="button" class="button button-secondary squeeze-restore-button" data-attachment="' . $post->ID . '">' . __( 'Restore original image', 'squeeze' ) . '</button></p>' : '' )) . '<p><button name="squeeze_compress_single" type="button" class="button button-secondary squeeze-compress-button" data-attachment="' . $post->ID . '">' . __( 'Re-Squeeze image', 'squeeze' ) . '</button></p>' : (( $is_compressed ? '<p><span class="squeeze_status"><span style="padding-top: 0; line-height: 1; color: #6BCB77;" class="dashicons dashicons-performance"></span>&nbsp;' . __( 'Squeezed', 'squeeze' ) . '</span></p>' . (( $can_restore ? '
+                'html'  => ( !$format_enabled ? '<span class="squeeze_status"><span style="padding-top: 0; line-height: 1; color: gray;" class="dashicons dashicons-info"></span>&nbsp;' . __( 'Image format is not selected for compression in the plugin settings', 'squeeze' ) . '</span><br>' : (( $is_excluded ? '<span class="squeeze_status"><span style="padding-top: 0; line-height: 1; color: #6c757d;" class="dashicons dashicons-hidden"></span>&nbsp;' . __( 'Image is excluded from compression', 'squeeze' ) . ' (' . esc_html__( 'found substring: ', 'squeeze' ) . $is_excluded['exclude_reason'] . ')</span>' : (( $compression_failed === 'larger_than_original' ? '<p><span class="squeeze_status"><span style="padding-top: 0; line-height: 1; color: #FFA500;" class="dashicons dashicons-warning"></span>&nbsp;' . sprintf( __( 'Could not compress — result was larger than original. Try <a href="%s" target="_blank">adjusting compression settings</a>, then re-squeeze.', 'squeeze' ), self::$SETTINGS_URL . '#squeeze_' . pathinfo( get_attached_file( $post->ID ), PATHINFO_EXTENSION ) ) . '</span></p>' . (( $can_restore ? '<p><button name="squeeze_restore" type="button" class="button button-secondary squeeze-restore-button" data-attachment="' . $post->ID . '">' . __( 'Restore original image', 'squeeze' ) . '</button></p>' : '' )) . '<p><button name="squeeze_compress_single" type="button" class="button button-secondary squeeze-compress-button" data-attachment="' . $post->ID . '">' . __( 'Re-Squeeze image', 'squeeze' ) . '</button></p>' : (( $is_compressed ? '<p><span class="squeeze_status"><span style="padding-top: 0; line-height: 1; color: #6BCB77;" class="dashicons dashicons-performance"></span>&nbsp;' . __( 'Squeezed', 'squeeze' ) . '</span></p>' . (( $can_restore ? '
                     <p><button name="squeeze_restore" type="button" class="button button-secondary squeeze-restore-button" data-attachment="' . $post->ID . '">' . __( 'Restore original image', 'squeeze' ) . '</button></p>' : '' )) . '
                     <p><button name="squeeze_compress_again" type="button" class="button button-primary squeeze-compress-button" data-attachment="' . $post->ID . '">' . __( 'Re-Squeeze image', 'squeeze' ) . '</button></p>' : '<p><span class="squeeze_status"><span style="padding-top: 0; line-height: 1; color: #FFD93D; scale: -1 1;" class="dashicons dashicons-performance"></span>&nbsp;' . __( 'Not squeezed', 'squeeze' ) . '</span></p>
                     <p><button name="squeeze_compress_single" type="button" class="button button-primary squeeze-compress-button" data-attachment="' . $post->ID . '">' . __( 'Squeeze Now', 'squeeze' ) . '</button></p>' )) )) )) ),
@@ -2229,27 +2339,16 @@ class SqueezeSettings extends SqueezeInit {
             return;
         }
         $mime = ( !empty( $post->post_mime_type ) ? $post->post_mime_type : get_post_mime_type( $post->ID ) );
-        $allowed_mimes = self::$SqueezeHelpers->get_image_formats( true, self::ALLOWED_IMAGE_FORMATS );
-        if ( !is_array( $allowed_mimes ) || !in_array( $mime, $allowed_mimes, true ) ) {
+        if ( !self::$SqueezeHelpers->is_compress_format_enabled_for_mime( $mime ) ) {
             return;
         }
-        $thumb = wp_get_attachment_image_src( $post->ID, 'medium' );
-        $thumb_url = ( is_array( $thumb ) && !empty( $thumb[0] ) ? $thumb[0] : '' );
         $checkout_url = self::get_checkout_url( 'compare_attachment_edit' );
-        echo '<div class="squeeze-preview-button is-placeholder">';
-        echo '<div class="squeeze-compare-teaser">';
-        if ( $thumb_url ) {
-            $stage_style = sprintf( '--squeeze-teaser-image: url("%s");', esc_url( $thumb_url ) );
-            echo '<div class="squeeze-compare-teaser__stage" style="' . esc_attr( $stage_style ) . '">';
-            echo '<div class="squeeze-compare-teaser__before" aria-hidden="true"></div>';
-            echo '<div class="squeeze-compare-teaser__after" aria-hidden="true"></div>';
-            echo '<div class="squeeze-compare-teaser__divider" aria-hidden="true"></div>';
-            echo '<span class="squeeze-compare-teaser__label squeeze-compare-teaser__label--before">' . esc_html__( 'Before', 'squeeze' ) . '</span>';
-            echo '<span class="squeeze-compare-teaser__label squeeze-compare-teaser__label--after">' . esc_html__( 'After', 'squeeze' ) . '</span>';
-            echo '</div>';
-        }
-        echo '<p class="squeeze-compare-teaser__text">' . esc_html__( 'Slide between the original and squeezed image in the Media Library before you commit.', 'squeeze' ) . '</p>';
+        echo '<div class="squeeze-preview-button squeeze-is-placeholder">';
+        echo '<div class="squeeze-compare-teaser squeeze-compare-teaser__toolbar">';
+        echo '<span class="squeeze-compare-teaser__toggle-label">' . esc_html__( 'Compare Squeeze', 'squeeze' ) . '</span>';
+        echo '<div class="squeeze-compare-teaser__actions">';
         printf( '<a class="button button-primary" href="%1$s" target="_blank" rel="noopener noreferrer">%2$s</a>', esc_url( $checkout_url ), esc_html__( 'Unlock Image Comparison', 'squeeze' ) );
+        echo '</div>';
         echo '</div>';
         echo '</div>';
     }

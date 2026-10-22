@@ -2,10 +2,10 @@
 
 /**
  * Plugin Name: Squeeze – Browser-Based Image Compression & WebP Converter (No API, No Limits)
- * Description: Browser-based image compression & WebP—no API keys or quotas. Works on any hosting; Premium adds Media Library comparison, resize, Bulk from a page, Elementor, Gravity Forms uploads, and CDN URL mapping.
+ * Description: Browser-based image compression & WebP—no API keys or quotas. Works on any hosting; Premium adds Media Library comparison, Bulk from a page, Elementor, Gravity Forms uploads, and CDN URL mapping.
  * Author URI:  https://pluginarium.com
  * Author:      Bogdan Bendziukov
- * Version:     1.8.1
+ * Version:     1.8.2
  *
  * Text Domain: squeeze
  * Domain Path: /languages
@@ -25,7 +25,7 @@ class SqueezeInit {
     /**
      * Plugin version
      */
-    const VERSION = '1.8.1';
+    const VERSION = '1.8.2';
 
     /**
      * Freemius checkout base (no UTM). Use get_checkout_url() for placement-specific links.
@@ -118,6 +118,7 @@ class SqueezeInit {
         'png'  => 'PNG',
         'webp' => 'WebP',
         'avif' => 'AVIF',
+        'heic' => 'HEIC/HEIF',
     );
 
     // Array containing dynamic data for a JS Global.
@@ -194,6 +195,9 @@ class SqueezeInit {
         );
         add_action( 'enqueue_block_editor_assets', array($this, 'load_editor_assets') );
         add_action( 'squeeze_freemius_loaded', array($this, 'load_freemius') );
+        // GF inline scripts call gform.initializeOnLoaded; without gforms_hooks.js that throws on
+        // Media Library / other admin screens. Force the hooks bootstrap into the admin header.
+        add_filter( 'gform_force_hooks_js_output', array($this, 'force_gform_hooks_js_in_admin') );
         register_activation_hook( __FILE__, array($this, 'activation_actions') );
         add_action( 'admin_init', array($this, 'maybe_redirect_to_bulk_page') );
         $this->register_uninstall_cleanup();
@@ -217,8 +221,8 @@ class SqueezeInit {
      * Turn off WordPress 7.1+ client-side media processing while Squeeze on-upload is enabled.
      *
      * Core CSMP encodes in the browser then sideloads thumbs and finalize — that double-encodes
-     * Squeeze uploads and races thumbnail overwrite. Users who want HEIC conversion / HDR thumbs
-     * from core can disable Squeeze on upload; bulk and manual squeeze still work.
+     * Squeeze uploads and races thumbnail overwrite. Squeeze converts HEIC on upload itself;
+     * users who want core HEIC / HDR thumbs can disable Squeeze on upload.
      */
     public function maybe_disable_client_side_media_processing() {
         if ( !function_exists( 'wp_is_client_side_media_processing_enabled' ) ) {
@@ -381,6 +385,19 @@ class SqueezeInit {
      */
     protected function is_gravity_forms_active() {
         return class_exists( 'GFForms' ) || class_exists( 'GFCommon' ) || function_exists( 'gravity_form' );
+    }
+
+    /**
+     * Ensure Gravity Forms prints gforms_hooks.js (defines initializeOnLoaded) in wp-admin.
+     *
+     * @param bool $force Current filter value.
+     * @return bool
+     */
+    public function force_gform_hooks_js_in_admin( $force ) {
+        if ( is_admin() && $this->is_gravity_forms_active() ) {
+            return true;
+        }
+        return (bool) $force;
     }
 
     /**
@@ -631,6 +648,7 @@ class SqueezeInit {
         // Only for single-site activation
         if ( !is_network_admin() && !isset( $_GET['activate-multi'] ) ) {
             add_option( 'squeeze_do_activation_redirect', true );
+            delete_option( 'squeeze_show_activation_notice' );
         }
     }
 
