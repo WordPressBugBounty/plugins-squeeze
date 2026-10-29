@@ -1847,6 +1847,7 @@ class SqueezeSettings extends SqueezeInit {
             </div>
         </div>
         <?php 
+        Telemetry::render_settings_checkbox();
     }
 
     public function options_validate( $input ) {

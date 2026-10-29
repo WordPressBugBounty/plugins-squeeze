@@ -4,7 +4,7 @@ Tags: image compression, webp converter, image optimization, compress images, op
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.8.2
+Stable tag: 1.8.3
 License: GPLv3
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -29,7 +29,10 @@ The result: smaller files, faster page loads, and lower hosting storage—withou
 
 [Squeeze official website](https://pluginarium.com/squeeze/) | [Plugin documentation](https://pluginarium.com/squeeze/squeeze-documentation/)
 
-== 🌟 New in 1.8.2 ==
+== 🌟 New in 1.8.3 ==
+* **Optional anonymous usage telemetry** (off by default): opt in under Settings → Squeeze to share feature events such as a `settings_saved` snapshot on Save, bulk/single squeeze, and upgrade clicks — never image bytes or filenames. See the Privacy section.
+
+== Also in 1.8.2 ==
 * **Resize originals** (max width/height) is free for everyone — cap huge phone photos before squeeze and clean up oversized thumbnails after resize.
 * **Settings presets:** one-click recipes on Basic settings (WebP storage, Blog, Max quality).
 * **HEIC/HEIF on upload:** convert iPhone photos in the browser before they hit the Media Library (JPEG normally, or WebP with Direct WebP).
@@ -253,6 +256,10 @@ Yes, when images are normal Media Library attachments (product galleries, thumbn
 
 Yes. Image bytes are not sent to Squeeze’s servers for compression—processing runs locally in the administrator’s browser (and supported front-end upload flows). This helps sites that must avoid third-party image processing services.
 
+= Does Squeeze collect usage analytics? =
+
+Only if you opt in. See the **Privacy** section below for what is shared, where it goes, and how to opt out.
+
 = Where is the full documentation? =
 
 [https://pluginarium.com/squeeze/squeeze-documentation/](https://pluginarium.com/squeeze/squeeze-documentation/)
@@ -266,6 +273,12 @@ Squeeze is translated on [translate.wordpress.org](https://translate.wordpress.o
 * [French (fr_FR)](https://translate.wordpress.org/projects/wp-plugins/squeeze/stable/fr/default/)
 
 New to translating WordPress? See the [Polyglots how-to](https://make.wordpress.org/polyglots/handbook/translating/how-to-translate/).
+
+== Privacy ==
+
+Image compression runs in your browser; Squeeze does not upload your images to a third-party optimizer.
+
+Optional anonymous usage telemetry is **off by default**. If you opt in (Settings → Squeeze, or the one-time notice on Squeeze admin screens only), Squeeze may send named feature events—for example `settings_saved` (a snapshot of options such as WebP mode, form uploads, backup, and selected formats when you save), bulk/single squeeze start or finish, upload squeeze, and upgrade UI clicks. Events go to a first-party endpoint (`telemetry.pluginarium.com`) and are processed with PostHog EU Cloud. They include plugin version, free/premium edition, and an anonymized site id—not image bytes, filenames, attachment IDs, or media URLs. Individual setting toggles are not sent until you save. Opting out never blocks features; you can change your choice anytime under Settings → Squeeze.
 
 == Screenshots ==
 1. Compressed image with Squeeze Plugin
@@ -285,6 +298,11 @@ New to translating WordPress? See the [Polyglots how-to](https://make.wordpress.
 15. Bulk Squeeze from a page (Premium feature)
 
 == Changelog ==
+= 1.8.3 =
+* Optional anonymous usage telemetry (off by default): opt-in under Settings → Squeeze or the one-time Squeeze admin notice
+* Feature events (e.g. `settings_saved` option snapshot on Save, bulk/single/upload squeeze, upgrade UI) via first-party `telemetry.pluginarium.com` → PostHog EU — no image bytes, filenames, or media URLs
+* Settings toggles are not reported until Save Changes; restore-defaults is flagged separately — see Privacy
+
 = 1.8.2 =
 * Resize originals (max width/height) is free for everyone, including oversized-thumbnail cleanup after resize
 * Settings presets: WebP storage, Blog, and Max quality one-click recipes on Basic settings

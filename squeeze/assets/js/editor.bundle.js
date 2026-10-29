@@ -143,7 +143,7 @@ function createBulkTiming(mode = 'sequential', meta = {}) {
 
 __webpack_require__.r(__webpack_exports__);
 /* harmony export */ __webpack_require__.d(__webpack_exports__, {
-/* harmony export */   "bindUploadHooks": () => (/* reexport safe */ _upload_parallel_js__WEBPACK_IMPORTED_MODULE_2__.bindUploadHooks),
+/* harmony export */   "bindUploadHooks": () => (/* reexport safe */ _upload_parallel_js__WEBPACK_IMPORTED_MODULE_3__.bindUploadHooks),
 /* harmony export */   "handleBulkButtonClick": () => (/* binding */ handleBulkButtonClick),
 /* harmony export */   "handleBulkFromPage": () => (/* binding */ handleBulkFromPage),
 /* harmony export */   "handleBulkToggle": () => (/* binding */ handleBulkToggle),
@@ -164,7 +164,9 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */ });
 /* harmony import */ var _helpers_js__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./helpers.js */ "./assets/js/helpers.js");
 /* harmony import */ var _bulk_timing_js__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./bulk-timing.js */ "./assets/js/bulk-timing.js");
-/* harmony import */ var _upload_parallel_js__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ./upload-parallel.js */ "./assets/js/upload-parallel.js");
+/* harmony import */ var _telemetry_js__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ./telemetry.js */ "./assets/js/telemetry.js");
+/* harmony import */ var _upload_parallel_js__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ./upload-parallel.js */ "./assets/js/upload-parallel.js");
+
 
 
 
@@ -435,6 +437,7 @@ const handleSingleBtnClick = async (event, timeoutId) => {
 
         // Premium comparison preview listens and refreshes before/after labels.
         if (squeezeResponse?.success !== false) {
+          _telemetry_js__WEBPACK_IMPORTED_MODULE_2__["default"].track('single_squeeze');
           document.dispatchEvent(new CustomEvent('squeeze:attachment-file-changed', {
             detail: {
               attachmentId: Number(attachmentID),
@@ -480,6 +483,7 @@ const handleRestoreBtnClick = async (event) => {
     statusEl.innerHTML = response?.data?.message ?? response?.data ?? response;
 
     if (response?.success !== false) {
+      _telemetry_js__WEBPACK_IMPORTED_MODULE_2__["default"].track('single_restore');
       await refreshAttachmentFileSizeAfterRestore(event.target, attachmentID, response);
       const restoredBytes = typeof response?.data?.filesize === 'number' ? response.data.filesize : null;
       document.dispatchEvent(new CustomEvent('squeeze:attachment-file-changed', {
@@ -577,6 +581,7 @@ const handleBulkButtonClick = async (event, process, mediaIDs, currentPage) => {
       poolSize: 1,
       path: process,
     });
+    _telemetry_js__WEBPACK_IMPORTED_MODULE_2__["default"].track('bulk_started', { source: 'library', mode: process });
   } else {
     _helpers_js__WEBPACK_IMPORTED_MODULE_0__.cachedMediaData.bulkTiming.resume();
   }
@@ -587,6 +592,7 @@ const handleBulkButtonClick = async (event, process, mediaIDs, currentPage) => {
     if (finalResponse?.mediaIDs) {
       if (finalResponse.mediaIDs.length === 0 && finalResponse.page >= totalPages) {
         _helpers_js__WEBPACK_IMPORTED_MODULE_0__.cachedMediaData.bulkTiming?.logSummary?.();
+        _telemetry_js__WEBPACK_IMPORTED_MODULE_2__["default"].track('bulk_completed', { source: 'library', mode: process });
         _helpers_js__WEBPACK_IMPORTED_MODULE_0__.logMessage(__('All images have been processed!', 'squeeze'), { isEnd: true });
         _helpers_js__WEBPACK_IMPORTED_MODULE_0__.showPopupMessage( {
           title: __('Squeezing complete', 'squeeze'),
@@ -877,17 +883,17 @@ const handleCompressBeforeUpload = (up, pluploadFile, compressOptions) => {
   //*
   if (!_helpers_js__WEBPACK_IMPORTED_MODULE_0__.isSqueezeAvailable()) return true;
 
-  (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_2__.ensureUploadTiming)();
+  (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_3__.ensureUploadTiming)();
   // Mark (or clear) client-precompressed flags on this async-upload request.
   _helpers_js__WEBPACK_IMPORTED_MODULE_0__.syncClientCompressedMultipartParams(up, pluploadFile);
 
   // Already compressed (or excluded/failed): upload now — unless after-upload AJAX is still running.
   if (_helpers_js__WEBPACK_IMPORTED_MODULE_0__.isFileAlreadyProcessed(pluploadFile)) {
-    if ((0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_2__.shouldDeferNextUpload)()) {
+    if ((0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_3__.shouldDeferNextUpload)()) {
       window.onbeforeunload = handleOnLeave;
-      return (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_2__.deferAlreadyReadyUpload)(up, pluploadFile);
+      return (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_3__.deferAlreadyReadyUpload)(up, pluploadFile);
     }
-    (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_2__.noteUploadStarted)(pluploadFile);
+    (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_3__.noteUploadStarted)(pluploadFile);
     return true;
   }
   if (!_helpers_js__WEBPACK_IMPORTED_MODULE_0__.isImageFile(pluploadFile) && !/\.hei[cf]$/i.test(pluploadFile?.name || '')) return true;
@@ -940,6 +946,9 @@ async function processCompression(up, pluploadFile, file, compressOptions) {
   let workingFile = file;
   try {
     const { maybeConvertHeicForUpload, isHeicFile } = await Promise.all(/*! import() */[__webpack_require__.e("assets_js_memory_js"), __webpack_require__.e("assets_js_heic_js-_69c90")]).then(__webpack_require__.bind(__webpack_require__, /*! ./heic.js */ "./assets/js/heic.js"));
+    if (isHeicFile(file)) {
+      _helpers_js__WEBPACK_IMPORTED_MODULE_0__.cachedMediaData.uploadHadHeic = true;
+    }
     if (isHeicFile(file) && !compressOptions?.direct_webp) {
       workingFile = await maybeConvertHeicForUpload(file, { directWebp: false });
       if (pluploadFile && workingFile?.name) {
@@ -958,10 +967,10 @@ async function processCompression(up, pluploadFile, file, compressOptions) {
     ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - compressStarted
   );
 
-  const ok = await (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_2__.applyUploadCompressionResult)(up, pluploadFile, workingFile, base64Obj, compressOptions, {
+  const ok = await (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_3__.applyUploadCompressionResult)(up, pluploadFile, workingFile, base64Obj, compressOptions, {
     restart: false,
   });
-  (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_2__.recordUploadCompressMs)(compressMs, { skipped: !ok });
+  (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_3__.recordUploadCompressMs)(compressMs, { skipped: !ok });
 
   if (!ok) {
     console.warn('Compression skipped or failed for:', file.name);
@@ -980,7 +989,7 @@ const handleMultiFileFormUpload = (compressOptions) => {
 
   const SqueezeUploader = uploader;
 
-  (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_2__.bindUploadHooks)(SqueezeUploader, compressOptions);
+  (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_3__.bindUploadHooks)(SqueezeUploader, compressOptions);
 
   SqueezeUploader.bind('BeforeUpload', function (up, pluploadFile) {
     //console.log('BeforeUpload', up, pluploadFile.name, pluploadFile);
@@ -1038,7 +1047,7 @@ const handleCompressAfterUpload = async (file, compressOptions, response = null)
     return; // Skip compression for this attachment
   }
 
-  (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_2__.incrementAfterUploadPending)();
+  (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_3__.incrementAfterUploadPending)();
   window.onbeforeunload = handleOnLeave;
   
   // set 'uploading' param to true, to pause the uploading process
@@ -1066,7 +1075,7 @@ const handleCompressAfterUpload = async (file, compressOptions, response = null)
       ? performance.now()
       : Date.now();
     const compressData = await Squeeze.handleCompress(attachment);
-    (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_2__.recordUploadCompressMs)(Math.round(
+    (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_3__.recordUploadCompressMs)(Math.round(
       ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - compressStarted
     ));
     if (attachment && typeof attachment.set === 'function') {
@@ -1112,7 +1121,7 @@ const handleCompressAfterUpload = async (file, compressOptions, response = null)
       attachment.set('uploading', false);
     }
     window.onbeforeunload = null;
-    (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_2__.decrementAfterUploadPending)();
+    (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_3__.decrementAfterUploadPending)();
   }
 }
 
@@ -2589,6 +2598,281 @@ const squeezeLoadingAnimationHTML = `
 
 /***/ }),
 
+/***/ "./assets/js/telemetry.js":
+/*!********************************!*\
+  !*** ./assets/js/telemetry.js ***!
+  \********************************/
+/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
+
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   "default": () => (__WEBPACK_DEFAULT_EXPORT__),
+/* harmony export */   "flush": () => (/* binding */ flush),
+/* harmony export */   "init": () => (/* binding */ init),
+/* harmony export */   "isAllowed": () => (/* binding */ isAllowed),
+/* harmony export */   "setAllowed": () => (/* binding */ setAllowed),
+/* harmony export */   "track": () => (/* binding */ track)
+/* harmony export */ });
+/**
+ * Opt-in anonymous usage telemetry client.
+ * Queues events and POSTs batches to the first-party Worker (never PostHog directly).
+ *
+ * State lives on window so script.bundle + admin.bundle share one queue when both load.
+ */
+
+const STORAGE_KEY = 'squeeze_telemetry_queue';
+const FLUSH_MS = 60_000;
+const MAX_QUEUE = 20;
+const MAX_STRING_LEN = 128;
+const STATE_KEY = '__squeezeTelemetryState';
+
+/**
+ * @returns {{
+ *   allowedOverride: null|boolean,
+ *   queue: Array<object>,
+ *   flushTimer: ReturnType<typeof setInterval>|null,
+ *   started: boolean,
+ * }}
+ */
+function getState() {
+	if (typeof window === 'undefined') {
+		if (!getState._node) {
+			getState._node = {
+				allowedOverride: null,
+				queue: [],
+				flushTimer: null,
+				started: false,
+			};
+		}
+		return getState._node;
+	}
+	if (!window[STATE_KEY]) {
+		window[STATE_KEY] = {
+			allowedOverride: null,
+			queue: [],
+			flushTimer: null,
+			started: false,
+		};
+	}
+	return window[STATE_KEY];
+}
+
+function readConfig() {
+	const t =
+		typeof squeezeOptions !== 'undefined' && squeezeOptions && squeezeOptions.telemetry
+			? squeezeOptions.telemetry
+			: {};
+	return {
+		allowed: !!t.allowed,
+		endpoint: typeof t.endpoint === 'string' ? t.endpoint : '',
+		token: typeof t.token === 'string' ? t.token : '',
+		sid: typeof t.sid === 'string' ? t.sid : '',
+		version: typeof t.version === 'string' ? t.version : '',
+		edition: t.edition === 'premium' ? 'premium' : 'free',
+	};
+}
+
+function isAllowed() {
+	const state = getState();
+	if (state.allowedOverride !== null) {
+		return state.allowedOverride;
+	}
+	return readConfig().allowed;
+}
+
+/**
+ * Sync consent after Share / No thanks without requiring a reload.
+ * @param {boolean} value
+ */
+function setAllowed(value) {
+	const state = getState();
+	state.allowedOverride = !!value;
+	if (typeof squeezeOptions !== 'undefined' && squeezeOptions) {
+		squeezeOptions.telemetry = squeezeOptions.telemetry || {};
+		squeezeOptions.telemetry.allowed = !!value;
+		squeezeOptions.telemetry.decided = true;
+	}
+	if (!value) {
+		state.queue = [];
+		persistQueue();
+	}
+}
+
+/**
+ * @param {unknown} props
+ * @returns {Record<string, string|number|boolean>}
+ */
+function sanitizeProps(props) {
+	/** @type {Record<string, string|number|boolean>} */
+	const out = {};
+	if (!props || typeof props !== 'object' || Array.isArray(props)) {
+		return out;
+	}
+	for (const [key, value] of Object.entries(props)) {
+		if (!/^[a-z][a-z0-9_]{0,31}$/.test(key)) {
+			continue;
+		}
+		if (typeof value === 'boolean') {
+			out[key] = value;
+			continue;
+		}
+		if (typeof value === 'number' && Number.isFinite(value)) {
+			out[key] = value;
+			continue;
+		}
+		if (typeof value === 'string' && value.length <= MAX_STRING_LEN) {
+			out[key] = value;
+		}
+	}
+	return out;
+}
+
+function loadQueue() {
+	try {
+		const raw = sessionStorage.getItem(STORAGE_KEY);
+		if (!raw) {
+			return [];
+		}
+		const parsed = JSON.parse(raw);
+		return Array.isArray(parsed) ? parsed : [];
+	} catch (e) {
+		return [];
+	}
+}
+
+function persistQueue() {
+	const state = getState();
+	try {
+		if (state.queue.length === 0) {
+			sessionStorage.removeItem(STORAGE_KEY);
+			return;
+		}
+		sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state.queue));
+	} catch (e) {
+		// Quota / private mode — keep in-memory only.
+	}
+}
+
+/**
+ * @param {string} event
+ * @param {Record<string, string|number|boolean>} [props]
+ */
+function track(event, props) {
+	if (!isAllowed()) {
+		return;
+	}
+	if (typeof event !== 'string' || !event) {
+		return;
+	}
+
+	const cfg = readConfig();
+	if (!cfg.endpoint || !cfg.sid || !cfg.token) {
+		return;
+	}
+
+	const state = getState();
+	state.queue.push({
+		e: event,
+		ts: Date.now(),
+		v: cfg.version,
+		ed: cfg.edition,
+		sid: cfg.sid,
+		p: sanitizeProps(props),
+	});
+	persistQueue();
+
+	if (state.queue.length >= MAX_QUEUE) {
+		flush();
+	}
+}
+
+/**
+ * Send queued events to the Worker.
+ */
+function flush() {
+	const state = getState();
+	if (!isAllowed() || state.queue.length === 0) {
+		return;
+	}
+
+	const cfg = readConfig();
+	if (!cfg.endpoint || !cfg.token) {
+		return;
+	}
+
+	const batch = state.queue.splice(0, MAX_QUEUE);
+	persistQueue();
+
+	const body = JSON.stringify({ events: batch });
+	const url = cfg.endpoint.replace(/\/$/, '');
+	const headers = {
+		'Content-Type': 'application/json',
+		'X-Squeeze-Telemetry-Token': cfg.token,
+	};
+
+	try {
+		if (typeof fetch === 'function') {
+			fetch(url, {
+				method: 'POST',
+				headers,
+				body,
+				keepalive: true,
+				credentials: 'omit',
+				mode: 'cors',
+			}).catch(() => {
+				state.queue = batch.concat(state.queue).slice(0, 50);
+				persistQueue();
+			});
+			return;
+		}
+	} catch (e) {
+		state.queue = batch.concat(state.queue).slice(0, 50);
+		persistQueue();
+	}
+}
+
+function onVisibilityChange() {
+	if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+		flush();
+	}
+}
+
+/**
+ * Start flush timers / restore session queue. Safe to call more than once.
+ */
+function init() {
+	const state = getState();
+	if (state.started) {
+		return;
+	}
+	state.started = true;
+	state.queue = loadQueue();
+
+	if (typeof window !== 'undefined') {
+		state.flushTimer = setInterval(flush, FLUSH_MS);
+		document.addEventListener('visibilitychange', onVisibilityChange);
+		window.addEventListener('pagehide', flush);
+	}
+}
+
+const SqueezeTelemetry = {
+	track,
+	flush,
+	setAllowed,
+	init,
+	isAllowed,
+};
+
+if (typeof window !== 'undefined') {
+	window.SqueezeTelemetry = SqueezeTelemetry;
+	init();
+}
+
+/* harmony default export */ const __WEBPACK_DEFAULT_EXPORT__ = (SqueezeTelemetry);
+
+
+/***/ }),
+
 /***/ "./assets/js/upload-parallel.js":
 /*!**************************************!*\
   !*** ./assets/js/upload-parallel.js ***!
@@ -2615,12 +2899,14 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */ });
 /* harmony import */ var _helpers_js__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./helpers.js */ "./assets/js/helpers.js");
 /* harmony import */ var _bulk_timing_js__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./bulk-timing.js */ "./assets/js/bulk-timing.js");
+/* harmony import */ var _telemetry_js__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ./telemetry.js */ "./assets/js/telemetry.js");
 /**
  * Media Library upload helpers (sequential compress → upload):
  * - Timing summary for the batch
  * - Never start the next HTTP upload while after-upload AJAX is still running
  * - Apply pre-upload compress result onto the Plupload file (incl. huge → skip thumbs)
  */
+
 
 
 
@@ -2641,6 +2927,7 @@ function getUploadTiming() {
 function ensureUploadTiming() {
   if (!_helpers_js__WEBPACK_IMPORTED_MODULE_0__.cachedMediaData.uploadBatchActive || !_helpers_js__WEBPACK_IMPORTED_MODULE_0__.cachedMediaData.uploadTiming) {
     _helpers_js__WEBPACK_IMPORTED_MODULE_0__.cachedMediaData.uploadTiming = (0,_bulk_timing_js__WEBPACK_IMPORTED_MODULE_1__.createBulkTiming)('sequential', { poolSize: 1, path: 'upload' });
+    _helpers_js__WEBPACK_IMPORTED_MODULE_0__.cachedMediaData.uploadHadHeic = false;
   } else {
     _helpers_js__WEBPACK_IMPORTED_MODULE_0__.cachedMediaData.uploadTiming.resume();
   }
@@ -2703,7 +2990,13 @@ function tryFinalizeUploadTiming() {
   if (!timing || !_helpers_js__WEBPACK_IMPORTED_MODULE_0__.cachedMediaData.uploadBatchActive || !pluploadComplete) return;
   if (pendingAfterUpload > 0 || httpUploadInFlight) return;
 
+  const summary = timing.summary();
   timing.logSummary();
+  _telemetry_js__WEBPACK_IMPORTED_MODULE_2__["default"].track('upload_squeeze', {
+    count: summary.images || 0,
+    heic: !!_helpers_js__WEBPACK_IMPORTED_MODULE_0__.cachedMediaData.uploadHadHeic,
+  });
+  _helpers_js__WEBPACK_IMPORTED_MODULE_0__.cachedMediaData.uploadHadHeic = false;
   _helpers_js__WEBPACK_IMPORTED_MODULE_0__.cachedMediaData.uploadBatchActive = false;
   pluploadComplete = false;
 }

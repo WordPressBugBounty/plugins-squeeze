@@ -5,7 +5,7 @@
  * Description: Browser-based image compression & WebP—no API keys or quotas. Works on any hosting; Premium adds Media Library comparison, Bulk from a page, Elementor, Gravity Forms uploads, and CDN URL mapping.
  * Author URI:  https://pluginarium.com
  * Author:      Bogdan Bendziukov
- * Version:     1.8.2
+ * Version:     1.8.3
  *
  * Text Domain: squeeze
  * Domain Path: /languages
@@ -25,7 +25,7 @@ class SqueezeInit {
     /**
      * Plugin version
      */
-    const VERSION = '1.8.2';
+    const VERSION = '1.8.3';
 
     /**
      * Freemius checkout base (no UTM). Use get_checkout_url() for placement-specific links.
@@ -136,6 +136,8 @@ class SqueezeInit {
 
     public static $SqueezeReviewNotice;
 
+    public static $SqueezeTelemetry;
+
     public static $UPGRADE_URL;
 
     public static $SETTINGS_URL;
@@ -170,10 +172,12 @@ class SqueezeInit {
         $this->load_handlers();
         $this->load_settings();
         $this->load_review_notice();
+        $this->load_telemetry();
         self::$SqueezeHelpers = new SqueezeHelpers();
         self::$SqueezeSettings = new SqueezeSettings();
         self::$SqueezeHandlers = new SqueezeHandlers();
         self::$SqueezeReviewNotice = new SqueezeReviewNotice();
+        self::$SqueezeTelemetry = new Telemetry();
         $this->maybe_disable_client_side_media_processing();
         // Defer compat module loading until after all plugins have initialised.
         // If load_compat() runs in __construct() the WP Offload Media class may not
@@ -306,7 +310,19 @@ class SqueezeInit {
             'reviewUrl'                 => 'https://wordpress.org/support/plugin/squeeze/reviews/?rate=5#new-post',
             'wpMaxMemoryBytes'          => wp_convert_hr_to_bytes( $wp_max_memory ),
             'formCompressProgressLabel' => (string) apply_filters( 'squeeze_form_compress_progress_label', __( 'Compressing the image...', 'squeeze' ) ),
+            'telemetry'                 => Telemetry::get_localize_args( 'admin' ),
         );
+    }
+
+    /**
+     * Localize args for public front-end pages (no telemetry ingest token / sid).
+     *
+     * @return array
+     */
+    private function get_public_localize_args() {
+        $args = self::$LOCALIZE_ARGS;
+        $args['telemetry'] = Telemetry::get_localize_args( 'public' );
+        return $args;
     }
 
     public function load_settings() {
@@ -323,6 +339,10 @@ class SqueezeInit {
 
     public function load_review_notice() {
         require_once self::$PLUGIN_DIR . 'inc/review-notice.php';
+    }
+
+    public function load_telemetry() {
+        require_once self::$PLUGIN_DIR . 'inc/telemetry.php';
     }
 
     /**
@@ -449,7 +469,7 @@ class SqueezeInit {
             $this->get_script_asset_version( 'assets/js/script.bundle.js' ),
             true
         );
-        wp_localize_script( 'squeeze-script', 'squeezeOptions', self::$LOCALIZE_ARGS );
+        wp_localize_script( 'squeeze-script', 'squeezeOptions', $this->get_public_localize_args() );
         wp_set_script_translations( 'squeeze-script', 'squeeze', self::$PLUGIN_DIR . 'languages' );
         $form_squeeze_enqueued = true;
     }
@@ -521,7 +541,7 @@ class SqueezeInit {
             $this->get_script_asset_version( 'assets/js/script.bundle.js' ),
             true
         );
-        wp_localize_script( 'squeeze-script', 'squeezeOptions', self::$LOCALIZE_ARGS );
+        wp_localize_script( 'squeeze-script', 'squeezeOptions', $this->get_public_localize_args() );
         wp_set_script_translations( 'squeeze-script', 'squeeze', self::$PLUGIN_DIR . 'languages' );
         $voxel_squeeze_enqueued = true;
     }

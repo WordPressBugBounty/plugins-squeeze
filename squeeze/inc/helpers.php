@@ -23,6 +23,11 @@ class SqueezeHelpers extends SqueezeInit {
 	const TRANSIENT_SITE_SAVINGS = 'squeeze_site_savings';
 
 	/**
+	 * One-time flag: HEIC enabled in compress_formats for upgrades from pre-HEIC options.
+	 */
+	const OPTION_HEIC_FORMAT_DEFAULTED = 'squeeze_heic_format_defaulted';
+
+	/**
 	 * Plugin version that introduced savings tracking — used to label totals for
 	 * older images that have no before/after meta.
 	 */
@@ -32,6 +37,7 @@ class SqueezeHelpers extends SqueezeInit {
 		//parent::__construct(); // will cause infinite loop in SquuezeInit
 
 		add_filter( 'posts_where', [$this, 'get_images_from_last_id'], 10, 2 );
+		$this->maybe_enable_default_heic_format();
 	}
 
 	/**
@@ -1003,6 +1009,8 @@ class SqueezeHelpers extends SqueezeInit {
 
 		\delete_option( 'squeeze_options' );
 		\delete_option( 'squeeze_stats' );
+		\delete_option( 'squeeze_telemetry' );
+		\delete_option( self::OPTION_HEIC_FORMAT_DEFAULTED );
 		\delete_transient( 'squeeze_bulk_path' );
 		\delete_transient( self::TRANSIENT_SITE_SAVINGS );
 		self::$cached_squeeze_options = null;
@@ -1475,6 +1483,27 @@ class SqueezeHelpers extends SqueezeInit {
 			unset( $stats['uncompressed_images'] );
 			update_option( 'squeeze_stats', $stats );
 		}
+	}
+
+	/**
+	 * Ensure HEIC/HEIF is on by default for sites that saved formats before HEIC existed.
+	 * Fresh installs already get heic via get_default_value() / ALLOWED_IMAGE_FORMATS.
+	 * Runs once; later unchecks stay off.
+	 */
+	public function maybe_enable_default_heic_format() {
+		if ( get_option( self::OPTION_HEIC_FORMAT_DEFAULTED, false ) ) {
+			return;
+		}
+
+		$options = get_option( 'squeeze_options', null );
+		if ( is_array( $options ) && isset( $options['compress_formats'] ) && is_array( $options['compress_formats'] )
+			&& ! array_key_exists( 'heic', $options['compress_formats'] ) ) {
+			$options['compress_formats']['heic'] = 'on';
+			update_option( 'squeeze_options', $options );
+			self::$cached_squeeze_options = $options;
+		}
+
+		update_option( self::OPTION_HEIC_FORMAT_DEFAULTED, 1, false );
 	}
 
 	public function get_default_value ( $option, $all = false ) {
