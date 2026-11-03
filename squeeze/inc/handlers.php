@@ -35,7 +35,6 @@ class SqueezeHandlers extends SqueezeInit {
 		add_action('admin_notices', [$this, 'bulk_action_admin_notice']);
 
 		add_action('init', [$this, 'output_buffer_start'], 1);
-		add_action('shutdown', [$this, 'output_buffer_end'], 0); // test this
 
 		add_filter('wp_prepare_attachment_for_js', [$this, 'update_attachment_metadata_for_js'], 10, 3);
 		add_filter('wp_get_attachment_metadata', [$this, 'update_attachment_metadata'], 10, 2);
@@ -1530,19 +1529,6 @@ class SqueezeHandlers extends SqueezeInit {
 			&& (!isset($_SERVER['HTTP_X_WP_REMOTE_REQUEST']) || $_SERVER['HTTP_X_WP_REMOTE_REQUEST'] !== 'true') )
 			|| (function_exists("wp_doing_ajax") && wp_doing_ajax()) || (defined( 'DOING_AJAX' ) && DOING_AJAX)) {
 			ob_start([$this, 'replace_image_urls_with_webp']);
-		}
-	}
-
-	/**
-	 * While WordPress flushes automatically, you can add an explicit handler on shutdown 
-	 * (with higher priority than 1, e.g., 0) to ensure clean flushing if there are conflicts 
-	 * (e.g., with zlib compression or other plugins). 
-	 * This suppresses potential PHP notices like "failed to send buffer of zlib output compression" 
-	 * without discarding content:
-	 */
-	public function output_buffer_end() {
-		while (ob_get_level() > 0) {
-			@ob_end_flush();  // Suppress notices; flushes modified content
 		}
 	}
 

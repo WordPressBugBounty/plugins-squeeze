@@ -4,7 +4,7 @@ Tags: image compression, webp converter, image optimization, compress images, op
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.8.3
+Stable tag: 1.8.3.1
 License: GPLv3
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -29,16 +29,12 @@ The result: smaller files, faster page loads, and lower hosting storage—withou
 
 [Squeeze official website](https://pluginarium.com/squeeze/) | [Plugin documentation](https://pluginarium.com/squeeze/squeeze-documentation/)
 
-== 🌟 New in 1.8.3 ==
+== 🌟 New since 1.8 ==
 * **Optional anonymous usage telemetry** (off by default): opt in under Settings → Squeeze to share feature events such as a `settings_saved` snapshot on Save, bulk/single squeeze, and upgrade clicks — never image bytes or filenames. See the Privacy section.
-
-== Also in 1.8.2 ==
 * **Resize originals** (max width/height) is free for everyone — cap huge phone photos before squeeze and clean up oversized thumbnails after resize.
 * **Settings presets:** one-click recipes on Basic settings (WebP storage, Blog, Max quality).
 * **HEIC/HEIF on upload:** convert iPhone photos in the browser before they hit the Media Library (JPEG normally, or WebP with Direct WebP).
 * **Environment hints** on Settings when Elementor, Gravity Forms, or WP Offload Media / CDN mapping is relevant.
-
-== Also in 1.8 ==
 * **Squeeze form uploads:** compress images in the visitor’s browser on front-end forms — Contact Form 7 (free) and Gravity Forms single- / multi-file fields (Premium).
 * **Safer huge uploads:** soft megapixel limits, skip after-upload thumbnail re-squeeze on oversized files, optional full-size WebP sidecar, and clearer client-compressed markers so precompressed uploads are recognized on attach.
 * **Bulk savings:** site total on Media → Squeeze Bulk Tools (tracked since 1.8.0) and a completion summary after each run.
@@ -298,6 +294,9 @@ Optional anonymous usage telemetry is **off by default**. If you opt in (Setting
 15. Bulk Squeeze from a page (Premium feature)
 
 == Changelog ==
+= 1.8.3.1 =
+* Fix: do not flush all output buffers on `shutdown` — preserves page-cache buffers and avoids holding the response open after HTML output
+
 = 1.8.3 =
 * Optional anonymous usage telemetry (off by default): opt-in under Settings → Squeeze or the one-time Squeeze admin notice
 * Feature events (e.g. `settings_saved` option snapshot on Save, bulk/single/upload squeeze, upgrade UI) via first-party `telemetry.pluginarium.com` → PostHog EU — no image bytes, filenames, or media URLs
