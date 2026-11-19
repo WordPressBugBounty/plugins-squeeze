@@ -311,10 +311,14 @@ async function compressInputFiles(input, compressOptions) {
 		}
 
 		// CF7 live-validates on change; we blocked that for the raw file — re-run on squeezed bytes.
+		// Scope to the file wrap so CF7 does not walk/validate preceding fields.
 		clearCf7FileSizeTip(input, fieldEl);
 		if (form && typeof window.wpcf7?.validate === "function") {
 			try {
-				window.wpcf7.validate(form, { target: input });
+				window.wpcf7.validate(form, {
+					target: input,
+					scope: fieldEl?.closest?.(".wpcf7-form-control-wrap") || fieldEl || undefined,
+				});
 			} catch (e) {
 				console.warn(LOG_PREFIX, "wpcf7.validate after compress failed", e);
 			}
@@ -4866,19 +4870,43 @@ class SQUEEZE {
       ? { ...this.options, ...optionsOverride }
       : this.options;
     const attachmentData = attachment.attributes;
-    const url = this._toAbsoluteUrl(attachmentData?.originalImageURL ?? attachmentData.url);
     let mime = attachmentData.mime;
+    // After Imagick HEIC→JPEG: live is *-scaled.jpg; originalImage* is the full .heic.
+    // Direct WebP: HEIC → full WebP on main thread; thumbs via worker from size URLs (same as JPG).
+    const mimeIsHeic = /image\/(heic|heif)/i.test(String(mime || ''));
+    const liveUrl = attachmentData.url;
+    const liveFilename = attachmentData.filename;
+    const origUrl = attachmentData?.originalImageURL;
+    const origName = attachmentData?.originalImageName;
+    const hasSeparateOriginal = !!(
+      origName && liveFilename && origUrl && String(origName) !== String(liveFilename)
+    );
+    let url = this._toAbsoluteUrl(
+      hasSeparateOriginal
+        ? origUrl
+        : (mimeIsHeic
+          ? (origUrl ?? liveUrl)
+          : (liveUrl ?? origUrl))
+    );
     const name = attachmentData.name;
-    let filename = attachmentData?.originalImageName ?? attachmentData.filename;
+    let filename = hasSeparateOriginal
+      ? origName
+      : (mimeIsHeic
+        ? (origName ?? liveFilename)
+        : (liveFilename ?? origName));
     const attachmentID = attachmentData.id;
     const sizes = attachmentData.sizes;
     let format = String(mime || '').split('/')[1] || '';
 
-    // Worker has no HEIC codec. Decode on main thread (compare / bulk of existing .heic).
+    // Worker has no HEIC codec. Decode on main thread.
     try {
       const { isHeicFile, convertHeicToJpegFile } = await __webpack_require__.e(/*! import() */ "assets_js_heic_js-_69c91").then(__webpack_require__.bind(__webpack_require__, /*! ./heic.js */ "./assets/js/heic.js"));
       const heicProbe = { type: mime, name: filename || name || String(url || '') };
-      if (isHeicFile(heicProbe) || /hei[cf]/i.test(format)) {
+      const sourceIsHeic = mimeIsHeic
+        || isHeicFile(heicProbe)
+        || /\.hei[cf]$/i.test(String(filename || ''))
+        || /hei[cf]/i.test(format);
+      if (sourceIsHeic) {
         let heicFile = attachmentData.file || null;
         if (!heicFile) {
           const fetchUrlForHeic = this._isCrossOrigin(url) && attachmentID
@@ -4891,15 +4919,28 @@ class SQUEEZE {
           );
         }
         if (compressOptions.direct_webp) {
+          // Main: HEIC → WebP once. Thumbs: worker from existing size URLs (method A / JPG path).
           const heicWebp = await this.compressHeicDirectWebp(heicFile, compressOptions);
-          return heicWebp;
+          const hasSizes = sizes && typeof sizes === 'object' && Object.keys(sizes).length > 0;
+          if (!hasSizes) {
+            return heicWebp;
+          }
+          attachmentData.base64Compressed = heicWebp.base64;
+          mime = 'image/jpeg';
+          format = 'jpeg';
+          // Size fetches use live JPG URLs; main is already in base64Compressed.
+          url = this._toAbsoluteUrl(liveUrl || url);
+          filename = liveFilename || filename;
+        } else {
+          const jpegFile = await convertHeicToJpegFile(heicFile, 0.92);
+          attachmentData.file = jpegFile;
+          attachmentData.mime = 'image/jpeg';
+          mime = 'image/jpeg';
+          format = 'jpeg';
+          filename = jpegFile.name;
+          // Worker prefers URL over file — clear HEIC URL so decoded JPEG is used.
+          url = '';
         }
-        const jpegFile = await convertHeicToJpegFile(heicFile, 0.92);
-        attachmentData.file = jpegFile;
-        attachmentData.mime = 'image/jpeg';
-        mime = 'image/jpeg';
-        format = 'jpeg';
-        filename = jpegFile.name;
       }
     } catch (heicErr) {
       throw heicErr;
@@ -5040,9 +5081,22 @@ class SQUEEZE {
   handleUpload = async ({ attachment, base64, type = 'uncompressed', mediaIDs = [] }) => {
 
     const attachmentData = attachment.attributes;
-    const url = attachmentData?.originalImageURL ?? attachmentData.url;
     const mime = attachmentData.mime;
-    const filename = attachmentData?.originalImageName ?? attachmentData.filename;
+    const mimeIsHeic = /image\/(heic|heif)/i.test(String(mime || ''));
+    // PHP resolves upload dir from the live attached file (*-scaled.jpg). Bak uses full HEIC when present.
+    const liveUrl = attachmentData.url;
+    const liveFilename = attachmentData.filename;
+    const origUrl = attachmentData?.originalImageURL;
+    const origName = attachmentData?.originalImageName;
+    const hasSeparateOriginal = !!(
+      origName && liveFilename && origUrl && String(origName) !== String(liveFilename)
+    );
+    const url = mimeIsHeic
+      ? (origUrl ?? liveUrl)
+      : (liveUrl ?? origUrl);
+    const filename = mimeIsHeic
+      ? (origName ?? liveFilename)
+      : (liveFilename ?? origName);
     const attachmentID = attachmentData.id;
     const format = base64?.isDirectWebp ? 'webp' : mime.split("/")[1];
     const sizes = attachmentData.sizes;
@@ -5061,20 +5115,25 @@ class SQUEEZE {
         uploadFilename = String(uploadFilename).replace(/\.hei[cf]$/i, '.jpg');
       }
     }
-    
+
     // if originalFile is not provided, try to get it from the URL
     // used when the attachment needs to be converted to webp from jpg or png
     // (Media Library and Directory Squeeze — restore expects .bak.webp beside live .webp)
     if (!originalFile && isBackupOriginal && isDirectWebp) {
-      // Use proxy URL when the image is served from a cross-origin CDN (e.g. WP Offload Media).
-      const fetchUrlForOriginal = this._isCrossOrigin(url) && attachmentID
+      // Prefer full original_image (HEIC / unscaled JPG) so .bak.webp keeps true dimensions.
+      const backupSrcUrl = this._toAbsoluteUrl(hasSeparateOriginal ? origUrl : url);
+      const backupName = hasSeparateOriginal ? origName : filename;
+      const backupExt = hasSeparateOriginal && /\.hei[cf]$/i.test(String(backupName || ''))
+        ? 'heic'
+        : String(mime || '').split('/')[1];
+      const fetchUrlForOriginal = this._isCrossOrigin(backupSrcUrl) && attachmentID
         ? this._buildProxyUrl(attachmentID, 'original')
-        : url;
-      const file = await (0,_helpers_js__WEBPACK_IMPORTED_MODULE_0__.getFileFromUrl)(fetchUrlForOriginal, filename, mime.split("/")[1])
+        : backupSrcUrl;
+      const file = await (0,_helpers_js__WEBPACK_IMPORTED_MODULE_0__.getFileFromUrl)(fetchUrlForOriginal, backupName, backupExt);
       //console.log('conveting original file to webp', file);
       try {
         const { isHeicFile, convertHeicToWebpFile } = await __webpack_require__.e(/*! import() */ "assets_js_heic_js-_69c91").then(__webpack_require__.bind(__webpack_require__, /*! ./heic.js */ "./assets/js/heic.js"));
-        if (isHeicFile(file) || isHeicFile({ type: mime, name: filename })) {
+        if (isHeicFile(file) || isHeicFile({ type: mime, name: backupName })) {
           originalFile = await convertHeicToWebpFile(file, { quality: 100 });
         } else {
           originalFile = await this.convertFileToWebp(file);
@@ -5203,6 +5262,8 @@ class SQUEEZE {
           filename: attachmentData.filename,
           id: attachmentData.id,
           sizes: attachmentData.sizes,
+          originalImageName: attachmentData.originalImageName,
+          originalImageURL: attachmentData.originalImageURL,
         },
       },
     };
@@ -5417,8 +5478,8 @@ class SQUEEZE {
    * @returns {Promise<object|boolean>} - Returns a Promise that resolves to the compressed file as a base64 object or false if the file is invalid
    */
   /**
-   * HEIC + Direct WebP: decode to ImageData, encode WebP once with Squeeze webp_* settings.
-   * No PNG/JPEG bridge (faster, one lossy pass).
+   * HEIC + Direct WebP: decode to ImageData, encode full WebP with Squeeze webp_* settings.
+   * Thumbs are not built here — handleCompress continues to the worker (size URLs), same as JPG.
    *
    * @param {File|Blob} file
    * @param {object} compressOptions

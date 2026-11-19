@@ -4,7 +4,7 @@ Tags: image compression, webp converter, image optimization, compress images, op
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.8.3.1
+Stable tag: 1.8.3.2
 License: GPLv3
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -90,8 +90,9 @@ No. Squeeze does not require ShortPixel, Imagify, or any third-party API. There 
 
 = What makes Squeeze different from ShortPixel, Imagify, or Smush? =
 
-* **Unlimited** squeezes (no SaaS quota).
-* **Privacy:** files stay on your server; compression runs in the admin browser.
+* **Unlimited** squeezes (no SaaS quota — finish a bulk run even when a cloud plan would stop mid-library).
+* **Works without Imagick:** compression runs in the admin browser, so weak shared hosting is fine.
+* **Privacy:** files stay on your server; image bytes are not sent to a third-party compression API.
 * **Direct WebP** can replace originals instead of keeping parallel JPG + WebP copies.
 * **No recurring API cost** for compression itself.
 * **Niche integrations:** Voxel pre-upload, Gutenberg/GenerateBlocks on upload, Contact Form 7 form uploads; Elementor and Gravity Forms in Premium.
@@ -226,11 +227,15 @@ Go to Settings → Squeeze → Basic Settings and raise **Squeeze timeout**. If 
 
 = Is Squeeze a good ShortPixel or Imagify alternative? =
 
-Yes, if you want **unlimited local compression** without API keys or per-month image quotas. Cloud optimizers upload files to their servers; Squeeze processes images in your browser and stores results on your WordPress site. You trade SaaS convenience for privacy, predictable cost, and no upload caps.
+Yes, if you hit a **monthly credit or MB cap mid-bulk**, do not want an API key, or prefer not to upload client photos to a cloud optimizer. Squeeze does not impose a per-month image quota: compression runs in your browser and results stay on your WordPress site. Free covers bulk, Direct WebP, and on-upload squeeze in Gutenberg / GenerateBlocks / Voxel; Premium adds workflow tools (comparison, Elementor, Gravity Forms), not more “credits.” You trade SaaS hands-off convenience for privacy, predictable cost, and no upload caps.
+
+= Smush or EWWW fails on my shared host (no Imagick). Will Squeeze work? =
+
+Yes. Squeeze does not need Imagick, `exec()`, or server binaries. It uses browser codecs (the same family as Squoosh.app) in the tab you have open. If a server-side optimizer times out, says Imagick is missing, or stalls on large PNGs, Squeeze can still compress and convert to WebP from wp-admin. Keep the browser tab open during Bulk Squeeze; raise **Squeeze timeout** under Basic Settings if a single huge file needs longer.
 
 = How does Squeeze compare to EWWW Image Optimizer? =
 
-Both can optimize on your server. Squeeze focuses on **client-side codecs in the browser** (Squoosh-family encoders), **Direct WebP replacement** on disk, **pre-upload squeeze** in Gutenberg, GenerateBlocks, and Voxel, and **form uploads** (Contact Form 7; Gravity Forms in Premium). EWWW often relies on server-side tools or paid cloud tiers. Choose Squeeze when you want no external compression queue and strong WebP storage savings.
+Both can optimize without a third-party compression API. Squeeze focuses on **client-side codecs in the browser** (Squoosh-family encoders) so it still works when the host blocks Imagick/`exec()`, plus **Direct WebP replacement** on disk, **pre-upload squeeze** in Gutenberg, GenerateBlocks, and Voxel, and **form uploads** (Contact Form 7; Gravity Forms in Premium). EWWW often relies on server-side tools or paid cloud tiers. Choose Squeeze when the host is weak, you want no external compression queue, and strong WebP storage savings.
 
 = How do I compress my first image after installing? =
 
@@ -260,6 +265,10 @@ Only if you opt in. See the **Privacy** section below for what is shared, where 
 
 [https://pluginarium.com/squeeze/squeeze-documentation/](https://pluginarium.com/squeeze/squeeze-documentation/)
 
+= How can I help improve Squeeze? =
+
+Take a 3-minute poll about the last time image size or format got in the way of a real site. There is no pitch. Answers are used to decide what to build next. [Take the poll](https://form.typeform.com/to/YOUR_FORM_ID).
+
 = How can I help translate Squeeze? =
 
 Squeeze is translated on [translate.wordpress.org](https://translate.wordpress.org/projects/wp-plugins/squeeze/) (WordPress Polyglots). German, Spanish, and French packs ship with the plugin; community suggestions and reviews there keep them current and unlock official language packs.
@@ -277,23 +286,30 @@ Image compression runs in your browser; Squeeze does not upload your images to a
 Optional anonymous usage telemetry is **off by default**. If you opt in (Settings → Squeeze, or the one-time notice on Squeeze admin screens only), Squeeze may send named feature events—for example `settings_saved` (a snapshot of options such as WebP mode, form uploads, backup, and selected formats when you save), bulk/single squeeze start or finish, upload squeeze, and upgrade UI clicks. Events go to a first-party endpoint (`telemetry.pluginarium.com`) and are processed with PostHog EU Cloud. They include plugin version, free/premium edition, and an anonymized site id—not image bytes, filenames, attachment IDs, or media URLs. Individual setting toggles are not sent until you save. Opting out never blocks features; you can change your choice anytime under Settings → Squeeze.
 
 == Screenshots ==
-1. Compressed image with Squeeze Plugin
-2. Squeeze's Bulk Compression Page
-3. Squeeze's Restore and Recompress Options
-4. Direct conversion of an image into WEBP format. The original image is being replaced by the compressed image in WEBP format.
-5. A method of replacing images URLs with the corresponding WEBP versions.
-6. Squeeze's Basic Settings
-7. Squeeze's JPEG compression settings
-8. Squeeze's PNG compression settings
-9. Squeeze's WEBP compression settings
-10. Squeeze's AVIF compression settings
-11. Squeeze's Bulk actions in the List view of the Media Library
-12. Squeeze's Filter in the Grid view of the Media Library
-13. Squeeze images directly on upload in Gutenberg or GenerateBlocks builder.
-14. Preview image with live Squeezing options (Premium feature)
-15. Bulk Squeeze from a page (Premium feature)
+1. Before/After with Direct WebP — JPEG 413 KB → WebP 135 KB (same dimensions; no API, no quotas).
+2. Bulk Media Library Squeeze with total saved, plus Directory Squeeze and Premium squeeze-from-a-page.
+3. Attachment screen after Squeeze — Compressed status, Restore original, Compress again.
+4. Legacy WebP delivery: Rewrite img src to WebP URLs (DevTools showing /squeeze-webp/ paths).
+5. Basic Settings — Squeeze on upload, form uploads, Direct WebP, formats, presets.
+6. JPEG compression settings (quality and advanced options).
+7. Contact Form 7 form upload — visitor photo compressed in the browser before submit.
+8. WebP compression settings.
+9. AVIF compression settings.
+10. Media Library list view — bulk actions (Squeeze, Restore, delete backup/WebP).
+11. Media Library grid view — filter Non Squeezed Images.
+12. Squeeze on upload in Gutenberg — 2.3 MB JPEG lands as 486 KB WebP (~79% smaller).
+13. Premium: Compare Squeeze before/after with live quality controls.
+14. Premium: Bulk Squeeze from a page — live progress.
+15. iPhone HEIC → WebP on upload — 555 KB HEIC lands as 392 KB WebP (same dimensions).
 
 == Changelog ==
+= 1.8.3.2 =
+* HEIC + Direct WebP: encode the full image from the HEIC source, then build thumbs like JPG (worker from live size URLs) — no main-thread thumb encode
+* Fix Direct WebP naming for big-image / Imagick HEIC uploads: live file is `photo.webp` (not `photo-scaled.webp` / `photo-scaled-NxN.webp`); keep a mirrored `*-scaled.webp` only when the pre-convert source was already `*-scaled.jpg`
+* Skip writing a redundant orphan `photo-scaled.webp` beside `photo.webp` when the live WebP is within the big-image threshold and the size URL was not a WP `*-scaled` file
+* Strip `-scaled` / `-rotated` from Direct WebP backup basenames (e.g. no `photo-scaled.bak.webp`)
+* After Direct WebP regenerate, delete the Imagick HEIC (or big-image JPEG) left in `original_image` once it is no longer referenced
+
 = 1.8.3.1 =
 * Fix: do not flush all output buffers on `shutdown` — preserves page-cache buffers and avoids holding the response open after HTML output
 

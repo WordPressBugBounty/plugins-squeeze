@@ -38,6 +38,82 @@ class SqueezeHandlers extends SqueezeInit {
 
 		add_filter('wp_prepare_attachment_for_js', [$this, 'update_attachment_metadata_for_js'], 10, 3);
 		add_filter('wp_get_attachment_metadata', [$this, 'update_attachment_metadata'], 10, 2);
+		// WP core converts HEIC→JPEG (Imagick) but leaves post_mime_type as image/heic.
+		add_filter( 'wp_generate_attachment_metadata', array( $this, 'sync_heic_converted_mime_after_metadata' ), 999, 2 );
+	}
+
+	/**
+	 * Map a raster file extension to its image mime type.
+	 *
+	 * @param string $ext Lowercase extension without dot.
+	 * @return string Empty when not a supported converted-output type.
+	 */
+	private function mime_for_raster_extension( $ext ) {
+		$map = array(
+			'jpg'  => 'image/jpeg',
+			'jpeg' => 'image/jpeg',
+			'png'  => 'image/png',
+			'webp' => 'image/webp',
+			'avif' => 'image/avif',
+		);
+		$ext = strtolower( (string) $ext );
+		return isset( $map[ $ext ] ) ? $map[ $ext ] : '';
+	}
+
+	/**
+	 * When WP converts HEIC/HEIF to JPEG (or another raster) on upload, sync post_mime_type
+	 * to the on-disk file. Core's _wp_image_meta_replace_original() updates the attached file
+	 * but not mime — Media Library then shows e.g. classic-car-scaled.jpg + image/heic.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 * @return string New mime if updated, empty string if unchanged.
+	 */
+	public function maybe_sync_heic_converted_mime( $attachment_id ) {
+		$attachment_id = (int) $attachment_id;
+		if ( $attachment_id <= 0 ) {
+			return '';
+		}
+
+		$mime = (string) get_post_mime_type( $attachment_id );
+		if ( ! self::$SqueezeHelpers->is_heic_mime( $mime ) ) {
+			return '';
+		}
+
+		$file = get_attached_file( $attachment_id );
+		if ( ! is_string( $file ) || $file === '' ) {
+			return '';
+		}
+
+		$ext      = strtolower( pathinfo( $file, PATHINFO_EXTENSION ) );
+		$new_mime = $this->mime_for_raster_extension( $ext );
+		if ( $new_mime === '' || $new_mime === $mime ) {
+			return '';
+		}
+
+		$updated = wp_update_post(
+			array(
+				'ID'             => $attachment_id,
+				'post_mime_type' => $new_mime,
+			),
+			true
+		);
+		if ( is_wp_error( $updated ) ) {
+			return '';
+		}
+
+		return $new_mime;
+	}
+
+	/**
+	 * After WP metadata generation, fix HEIC mime left behind when the file was converted.
+	 *
+	 * @param array $metadata      Attachment metadata.
+	 * @param int   $attachment_id Attachment ID.
+	 * @return array
+	 */
+	public function sync_heic_converted_mime_after_metadata( $metadata, $attachment_id ) {
+		$this->maybe_sync_heic_converted_mime( (int) $attachment_id );
+		return $metadata;
 	}
 
 	/**
@@ -297,9 +373,15 @@ class SqueezeHandlers extends SqueezeInit {
 		}
 
 		// Source ext for Direct WebP / replace: prefer disk when the attachment is still HEIC.
-		$source_ext = $is_heic_source
-			? ( in_array( $disk_ext, array( 'heic', 'heif' ), true ) ? $disk_ext : $extension )
-			: $extension;
+		// Direct WebP clients often POST a rewritten .webp name while disk is still JPG/PNG/HEIC
+		// (incl. Imagick HEIC→JPEG leaving classic-car-scaled.jpg + original_image .heic).
+		if ( 'webp' === $file_format && $disk_ext !== '' && 'webp' !== $disk_ext ) {
+			$source_ext = $disk_ext;
+		} elseif ( $is_heic_source ) {
+			$source_ext = in_array( $disk_ext, array( 'heic', 'heif' ), true ) ? $disk_ext : $extension;
+		} else {
+			$source_ext = $extension;
+		}
 
 		$meta_data = wp_get_attachment_metadata($attach_id);
 		$process = isset($_POST["process"]) ? sanitize_text_field($_POST["process"]) : ''; // process: all, uncompressed, path
@@ -344,6 +426,8 @@ class SqueezeHandlers extends SqueezeInit {
 		// Use $source_ext so HEIC still enters this branch when the client already posts .webp.
 		if ($file_format === 'webp' && $source_ext !== 'webp' && $is_direct_webp) {
 			$desired_webp = sanitize_file_name( preg_replace( '/\.[^.]+$/', '.webp', $old_filename ) );
+			// photo-scaled.jpg → photo.webp so thumbs stay photo-768x1024.webp (not photo-scaled-…).
+			$desired_webp = sanitize_file_name( self::$SqueezeHelpers->strip_wp_big_image_suffix( $desired_webp ) );
 
 			if ( $process !== 'path' && $attach_id > 0 ) {
 				$file = get_attached_file( $attach_id );
@@ -364,17 +448,28 @@ class SqueezeHandlers extends SqueezeInit {
 		}
 
 
-		if ($original_file) {
+		$path_for_size = ( $source_abspath !== '' && file_exists( $source_abspath ) )
+			? $source_abspath
+			: ( $upload_path . $old_filename );
+		$disk_original_size = file_exists( $path_for_size ) ? (int) wp_filesize( $path_for_size ) : 0;
+
+		// Direct WebP from JPG/PNG: originalFile is a WebP bak twin (often much smaller via
+		// browser-image-compression). Compare against the real source bytes, not the bak.
+		// HEIC keeps originalFile size — HEIC on disk is often smaller than squeezed WebP.
+		if ( $did_direct_rename && ! $is_heic_source ) {
+			if ( $original_size_posted > 0 ) {
+				$sizes['original']['original_size'] = $original_size_posted;
+			} else {
+				$sizes['original']['original_size'] = $disk_original_size;
+			}
+		} elseif ( $original_file ) {
 			$sizes['original']['original_size'] = $original_file['size'];
 		} elseif ( $original_size_posted > 0 ) {
 			// Pre-upload compression: client sends the pre-compress byte size so savings stay accurate
 			// when the file on disk is already the compressed upload.
 			$sizes['original']['original_size'] = $original_size_posted;
 		} else {
-			$path_for_size = ( $source_abspath !== '' && file_exists( $source_abspath ) )
-				? $source_abspath
-				: ( $upload_path . $old_filename );
-			$sizes['original']['original_size'] = file_exists( $path_for_size ) ? wp_filesize( $path_for_size ) : 0;
+			$sizes['original']['original_size'] = $disk_original_size;
 		}
 		$sizes['original']['compressed_size'] = strlen($decoded);
 
@@ -469,6 +564,11 @@ class SqueezeHandlers extends SqueezeInit {
 			self::$SqueezeHelpers->delete_oversized_thumbs( $attach_id, $delete_sizes );
 
 			if ( $did_direct_rename || ( $is_heic_source && 'jpg' === $file_format ) ) {
+				$orig_img = ( is_array( $old_metadata ) && ! empty( $old_metadata['original_image'] ) )
+					? (string) $old_metadata['original_image']
+					: '';
+				$orig_abs = ( $orig_img !== '' ) ? ( $upload_path . $orig_img ) : '';
+
 				// remove webp images from the squeeze-webp directory
 				if ( $did_direct_rename ) {
 					$this->delete_webp_images($attach_id, $old_metadata);
@@ -490,6 +590,12 @@ class SqueezeHandlers extends SqueezeInit {
 
 				$old_original_path = $upload_path . $old_filename;
 				wp_delete_file($old_original_path);
+
+				// WP keeps Imagick HEIC (and big-image full JPEG) as original_image; after Direct WebP
+				// regenerate, that key is cleared so the twin becomes an orphan — delete it now.
+				if ( $orig_abs !== '' && wp_basename( $orig_abs ) !== wp_basename( (string) $filename ) ) {
+					wp_delete_file( $orig_abs );
+				}
 
 				if ($is_backup_original) {
 					// delete old backup file
@@ -711,6 +817,16 @@ class SqueezeHandlers extends SqueezeInit {
 			'sizes' => $sizes,
 			'is_squeezed' => $is_squeezed,
 		);
+
+		// Big-image / Imagick HEIC: expose full original so Direct WebP can keep true dims.
+		$orig_basename = ( is_string( $original_image_path ) && $original_image_path !== '' )
+			? wp_basename( $original_image_path )
+			: '';
+		if ( $orig_basename !== '' && $orig_basename !== $live_basename ) {
+			$orig_url = wp_get_original_image_url( $attach_id );
+			$attachment_data['originalImageName'] = $orig_basename;
+			$attachment_data['originalImageURL']  = $orig_url ? $orig_url : '';
+		}
 
 		wp_send_json_success($attachment_data);
 
@@ -1661,6 +1777,17 @@ class SqueezeHandlers extends SqueezeInit {
 	}
 
 	public function update_attachment_metadata_for_js($response, $attachment, $meta) {
+		// Heal existing library items stuck as image/heic after WP converted to JPEG.
+		$synced_mime = $this->maybe_sync_heic_converted_mime( (int) $attachment->ID );
+		if ( $synced_mime !== '' ) {
+			$response['mime'] = $synced_mime;
+			$slash            = strpos( $synced_mime, '/' );
+			if ( false !== $slash ) {
+				$response['type']    = substr( $synced_mime, 0, $slash );
+				$response['subtype'] = substr( $synced_mime, $slash + 1 );
+			}
+		}
+
 		if ( isset($response['filesizeInBytes']) && isset($response['filesizeHumanReadable']) ) {
 
 			// Refresh filesize from disk only (cheap). After restore the cached

@@ -198,6 +198,9 @@ class SqueezeHelpers extends SqueezeInit {
 	}
 
 	public function create_backup_filename($filename) {
+		// Big-image attachments are often photo-scaled.webp while original_image / restore
+		// use photo.webp — bak must share that unscaled stem (photo.bak.webp), not photo-scaled.bak.webp.
+		$filename = $this->strip_wp_big_image_suffix( wp_basename( (string) $filename ) );
 		$backup_filename = preg_replace("/(\.(?!.*\.))/", '.bak.', $filename);
 		return $backup_filename;
 	}
@@ -427,6 +430,8 @@ class SqueezeHelpers extends SqueezeInit {
 				// remove extension from filename if it exists
 				//$origin_filename = $filename;
 				$new_filename = pathinfo($filename, PATHINFO_FILENAME); // DO NOT appennd to the $filename, causes bug with complex filenames
+				// Live file may still be …-scaled.webp from an older convert; thumbs use unscaled stem.
+				$new_filename = $this->strip_wp_big_image_suffix( $new_filename );
 
 
 				// replace the filename in the URL before the last dash
@@ -472,6 +477,37 @@ class SqueezeHelpers extends SqueezeInit {
 				$size_name = 'scaled';
 				unset($sizes['full']);
 			}
+
+			// Direct WebP: skip writing photo-scaled.webp only when it would be a redundant orphan.
+			// Keep/write it when: live still exceeds threshold, WP already attached *-scaled.webp,
+			// or the source size URL was already a WP big-image *-scaled.jpg (dims ≤ threshold after
+			// Imagick HEIC→JPEG, but the JPG twin existed and must be mirrored as WebP).
+			if ( $file_format === 'webp' && $is_direct_webp && $filename ) {
+				$live_stem = $this->strip_wp_big_image_suffix( pathinfo( (string) $filename, PATHINFO_FILENAME ) );
+				$size_stem = $this->strip_wp_big_image_suffix( pathinfo( (string) $size_filename, PATHINFO_FILENAME ) );
+				$is_scaled_twin = (bool) preg_match( '/-(?:scaled|rotated)\.webp$/i', (string) $size_filename );
+				if ( $is_scaled_twin && $size_stem === $live_stem && wp_basename( (string) $filename ) === $live_stem . '.webp' ) {
+					$attached_base = ( $attach_id > 0 ) ? wp_basename( (string) get_attached_file( $attach_id ) ) : '';
+					$threshold     = (int) apply_filters( 'big_image_size_threshold', 2560 );
+					$live_path     = $upload_path . wp_basename( (string) $filename );
+					$dims          = ( $threshold > 0 && file_exists( $live_path ) ) ? @getimagesize( $live_path ) : false;
+					$over_threshold = is_array( $dims )
+						&& ( (int) $dims[0] > $threshold || (int) $dims[1] > $threshold );
+					$scaled_is_attached = ( $attached_base === wp_basename( (string) $size_filename ) );
+					$source_url_was_scaled = (bool) preg_match(
+						'/-(?:scaled|rotated)\.(jpe?g|png)$/i',
+						(string) ( $size_data['url'] ?? '' )
+					);
+					$will_skip = ( ! $scaled_is_attached && ! $over_threshold && ! $source_url_was_scaled );
+
+					if ( $will_skip ) {
+						$sizes[ $size_name ]['original_size']   = file_exists( $live_path ) ? (int) wp_filesize( $live_path ) : 0;
+						$sizes[ $size_name ]['compressed_size'] = strlen( $size_decoded );
+						continue;
+					}
+				}
+			}
+
 			$original_size = file_exists($upload_path . $size_filename) ? wp_filesize($upload_path . $size_filename) : 0;
 			$compressed_size = strlen($size_decoded);
 			$sizes[$size_name]['original_size'] = $original_size;
@@ -638,6 +674,25 @@ class SqueezeHelpers extends SqueezeInit {
 			$upload_size_file = $this->upload_image($upload_webp_path, $size_filename, $size_decoded);
 		}
 		return $sizes_webp;
+	}
+
+	/**
+	 * Strip WordPress big-image suffixes (-scaled / -rotated) from a basename.
+	 * Attached files are often photo-scaled.jpg while thumbs use photo-150x150.jpg.
+	 * Direct WebP must use the unscaled stem or thumbs become photo-scaled-150x150.webp.
+	 *
+	 * @param string $filename Filename or stem (with or without extension).
+	 * @return string
+	 */
+	public function strip_wp_big_image_suffix( $filename ) {
+		$filename = (string) $filename;
+		if ( $filename === '' ) {
+			return $filename;
+		}
+		if ( preg_match( '/\.[^.]+$/', $filename ) ) {
+			return (string) preg_replace( '/-(?:scaled|rotated)(?=\.[^.]+$)/i', '', $filename );
+		}
+		return (string) preg_replace( '/-(?:scaled|rotated)$/i', '', $filename );
 	}
 
 	/**
@@ -873,6 +928,17 @@ class SqueezeHelpers extends SqueezeInit {
 
         wp_delete_file($backup_img_path);
         $this->delete_webp_images($original_img_path, $attachment_data);
+
+		// Imagick HEIC leftovers: orphan .heic beside the restored live file.
+		$__dir         = trailingslashit( dirname( (string) $original_img_path ) );
+		$__stem        = $this->strip_wp_big_image_suffix( pathinfo( (string) $original_img_path, PATHINFO_FILENAME ) );
+		$__attach_base = wp_basename( (string) get_attached_file( (int) $attach_id ) );
+		foreach ( array( 'heic', 'heif' ) as $__ext ) {
+			$__heic = $__dir . $__stem . '.' . $__ext;
+			if ( file_exists( $__heic ) && wp_basename( $__heic ) !== $__attach_base ) {
+				wp_delete_file( $__heic );
+			}
+		}
 
         $uncompressed_images = $this->get_stats_option('uncompressed_images');
         update_option('squeeze_stats', array('uncompressed_images' => ++$uncompressed_images));
