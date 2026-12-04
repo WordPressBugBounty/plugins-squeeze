@@ -981,6 +981,32 @@ class SqueezeSettings extends SqueezeInit {
             )
         );
         add_settings_field(
+            'squeeze_setting_logging_enabled',
+            __( 'Activity log', 'squeeze' ) . self::$SqueezeHelpers->get_hint( __( 'Writes compression activity to a local log file you can download for support. The log stays on your site and is never sent anywhere.', 'squeeze' ) ),
+            [$this, 'options_callback'],
+            'squeeze_options',
+            'squeeze_basic_quick',
+            array(
+                'label_for' => 'logging_enabled',
+                'class'     => 'squeeze_setting_logging_enabled squeeze-settings-row',
+                'type'      => 'checkbox',
+            )
+        );
+        add_settings_field(
+            'squeeze_setting_log_max_size_mb',
+            __( 'Log size limit', 'squeeze' ) . self::$SqueezeHelpers->get_hint( __( 'Maximum total size of the activity log on disk. More MB = more history kept.', 'squeeze' ) ),
+            [$this, 'options_callback'],
+            'squeeze_options',
+            'squeeze_basic_quick',
+            array(
+                'label_for' => 'log_max_size_mb',
+                'class'     => 'squeeze_setting_log_max_size_mb squeeze-settings-row',
+                'type'      => 'number',
+                'units'     => 'MB',
+                'min'       => 1,
+            )
+        );
+        add_settings_field(
             'squeeze_setting_compress_formats',
             __( 'Image formats', 'squeeze' ) . self::$SqueezeHelpers->get_hint( __( 'Select which image formats you want to be squeezed.', 'squeeze' ) ),
             [$this, 'options_callback'],
@@ -1847,6 +1873,7 @@ class SqueezeSettings extends SqueezeInit {
             </div>
         </div>
         <?php 
+        Logger::render_settings_card();
         Telemetry::render_settings_checkbox();
     }
 
@@ -1915,6 +1942,15 @@ class SqueezeSettings extends SqueezeInit {
         $input = self::$SqueezeHelpers->normalize_webp_delivery_options( $input );
         $new_webp_mode = $this->get_webp_delivery_mode( $input );
         if ( $previous_webp_mode !== $new_webp_mode ) {
+            Logger::log(
+                'INFO',
+                'webp_delivery',
+                'WebP delivery mode changed',
+                array(
+                    'from' => $previous_webp_mode,
+                    'to'   => $new_webp_mode,
+                )
+            );
             add_settings_error(
                 'squeeze_notices',
                 'webp_delivery_mode_changed',
@@ -1930,6 +1966,12 @@ class SqueezeSettings extends SqueezeInit {
         }
         $input['backup_original'] = ( isset( $input['backup_original'] ) ? boolval( $input['backup_original'] ) : '0' );
         $input['clear_data_on_uninstall'] = ( isset( $input['clear_data_on_uninstall'] ) ? boolval( $input['clear_data_on_uninstall'] ) : '0' );
+        $input['logging_enabled'] = ( isset( $input['logging_enabled'] ) ? boolval( $input['logging_enabled'] ) : '0' );
+        $log_max_size_mb = ( isset( $input['log_max_size_mb'] ) ? absint( $input['log_max_size_mb'] ) : 50 );
+        if ( $log_max_size_mb < 1 || $log_max_size_mb > 500 ) {
+            $log_max_size_mb = 50;
+        }
+        $input['log_max_size_mb'] = $log_max_size_mb;
         $input['compress_formats'] = ( isset( $input['compress_formats'] ) && is_array( $input['compress_formats'] ) ? $this->validate_image_formats( $input['compress_formats'], $input['direct_webp'] ) : array() );
         $input['compress_thumbs'] = ( isset( $input['compress_thumbs'] ) && is_array( $input['compress_thumbs'] ) ? $input['compress_thumbs'] : array() );
         $input['max_width'] = ( isset( $input['max_width'] ) && $input['max_width'] > 0 ? absint( $input['max_width'] ) : '' );

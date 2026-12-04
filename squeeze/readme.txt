@@ -4,284 +4,132 @@ Tags: image compression, webp converter, image optimization, compress images, op
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.8.3.2
+Stable tag: 1.8.4
 License: GPLv3
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
 Browser-based image compression & WebP—no API keys or quotas. Works on any hosting.
 
 == Description ==
-Image compression that runs in your browser: works on any hosting, better quality, no external servers, and compresses before upload.
 
-Squeeze uses browser-side codecs (the same family as Squoosh.app)—not Imagick on your server and not a remote API. That means it works on weak shared hosting, your images never leave for third-party optimization servers (privacy- and GDPR-friendly), and files can be squeezed before they hit the Media Library. Convert to WebP, bulk-optimize existing images, and tune per-format quality—with no API keys and no monthly quotas.
+Compress images in the browser and convert them to WebP. No API key, no monthly cap, no Imagick. Your files stay on your site.
 
-Why Squeeze:
+== ✨ Key Features ==
 
 🖥️ **Works on any hosting** — compression runs in the browser, so you do not need Imagick, binaries, or a powerful server.
 🔒 **No external servers** — image bytes stay on your site; nothing is uploaded to a cloud optimizer.
-⬆️ **Compress before upload** — shrink images in Gutenberg, GenerateBlocks, Instant Images imports, and the Voxel theme before (or right after) files hit the Media Library (Elementor on-upload squeeze is available in [Premium](https://pluginarium.com/squeeze/#premium)).
-📝 **Form uploads** — compress visitor photos in Contact Form 7 file fields before submit (Gravity Forms single- and multi-file fields in [Premium](https://pluginarium.com/squeeze/#premium)).
-⚡ **Direct WebP conversion** — convert JPG/PNG to WebP and replace the original file on disk (no duplicate copies cluttering storage).
-♾️ **No compression quotas** — squeeze your entire Media Library; the plugin does not impose a monthly image cap.
-🛡️ **Safer huge uploads** — soft megapixel limits reduce browser OOM; very large uploads skip after-upload thumbnail re-squeeze and stay marked as client-compressed.
+⬆️ **Compress before upload** — shrink images in Gutenberg, GenerateBlocks, Instant Images, and the Voxel theme before they hit the Media Library. Elementor is in [Premium](https://pluginarium.com/squeeze/#premium).
+📝 **Form uploads** — compress visitor photos in Contact Form 7 file fields before submit. Gravity Forms is in [Premium](https://pluginarium.com/squeeze/#premium).
+⚡ **Direct WebP** — convert JPG/PNG to WebP and replace the file on disk, or keep the originals and serve WebP by rewriting URLs or with `.htaccess`.
+♾️ **No compression quotas** — squeeze the whole Media Library, one image or in bulk (pause and resume). The plugin does not impose a monthly cap.
+🛡️ **Safer huge uploads** — very large images are limited so the browser does not run out of memory.
 
-The result: smaller files, faster page loads, and lower hosting storage—without SaaS fees or API keys.
+You can also squeeze any folder under the site root, keep a `.bak` and restore the original, and limit width and height before squeeze. Quality is per format, with presets for WebP storage, Blog, and Max quality. iPhone HEIC/HEIF can be converted on upload. GIF is left alone. Try Direct WebP on a staging copy first if pages hard-code `.jpg` or `.png` URLs.
 
-[Squeeze official website](https://pluginarium.com/squeeze/) | [Plugin documentation](https://pluginarium.com/squeeze/squeeze-documentation/)
-
-== 🌟 New since 1.8 ==
-* **Optional anonymous usage telemetry** (off by default): opt in under Settings → Squeeze to share feature events such as a `settings_saved` snapshot on Save, bulk/single squeeze, and upgrade clicks — never image bytes or filenames. See the Privacy section.
-* **Resize originals** (max width/height) is free for everyone — cap huge phone photos before squeeze and clean up oversized thumbnails after resize.
-* **Settings presets:** one-click recipes on Basic settings (WebP storage, Blog, Max quality).
-* **HEIC/HEIF on upload:** convert iPhone photos in the browser before they hit the Media Library (JPEG normally, or WebP with Direct WebP).
-* **Environment hints** on Settings when Elementor, Gravity Forms, or WP Offload Media / CDN mapping is relevant.
-* **Squeeze form uploads:** compress images in the visitor’s browser on front-end forms — Contact Form 7 (free) and Gravity Forms single- / multi-file fields (Premium).
-* **Safer huge uploads:** soft megapixel limits, skip after-upload thumbnail re-squeeze on oversized files, optional full-size WebP sidecar, and clearer client-compressed markers so precompressed uploads are recognized on attach.
-* **Bulk savings:** site total on Media → Squeeze Bulk Tools (tracked since 1.8.0) and a completion summary after each run.
-
-== ✨ Key Features ==
-* **Faster pages:** Smaller images improve load time, Core Web Vitals, and mobile bandwidth use.
-* **WebP conversion & serving:** Convert to WebP and serve efficiently—choose Direct WebP, HTML URL rewrite, or .htaccess delivery for supported browsers.
-* **Client-side squeezing:** Compress in the browser; nothing is uploaded to external optimization servers.
-* **Upload optimization:** Compress on the fly during upload so optimized files land in your Media Library.
-* **Gutenberg & GenerateBlocks:** Squeeze images as you add them in the block editor.
-* **Contact Form 7:** Compress visitor photos in CF7 file fields before submit (enable **Squeeze form uploads**).
-* **Voxel theme:** Compress before upload on Voxel create-post and file/gallery fields.
-* **Bulk compression:** Compress hundreds of Media Library images in one run (pause/resume supported).
-* **Custom directory squeeze:** Pick any folder under your site root and optimize all images inside it.
-* **Exclusions:** Skip images by URL or filename pattern (one per line).
-* **Fine-tuned quality:** Per-format tabs for JPEG, PNG, WebP, and AVIF (MozJPEG and more).
-* **Resize originals** to max width/height before squeeze (reduces `-scaled` duplicates).
-* **Settings presets:** one-click recipes (WebP storage, Blog, Max quality).
-* **HEIC/HEIF on upload:** convert iPhone photos in the browser before they hit the Media Library.
-* **Backup option:** Keep a `.bak` copy to restore the original after squeezing.
-* **Formats:** JPEG, PNG, WebP, AVIF, and optional HEIC/HEIF (converted on upload).
+An activity log on your server records squeeze and restore events (on by default). It stays under `wp-content/uploads/squeeze-logs/` unless you download it yourself.
 
 == ⚜️ Premium Features ==
-* **Image comparison** in the Media Library (before/after sizes).
-* **Bulk squeeze from a page** — all images used on one post or page.
-* **Elementor integration** — squeeze on upload while editing in Elementor.
-* **Gravity Forms uploads** — compress visitor photos on single- and multi-file fields before they hit your server.
-* **CDN URL** — map CDN image URLs to local files for all WebP delivery modes.
-* **Priority support & updates**
+
+🔍 **Before/after comparison** — original and squeezed sizes, side by side in the Media Library.
+📄 **Bulk squeeze from a page** — every image used on one post or page.
+🎨 **Elementor** — squeeze on upload while you edit.
+📨 **Gravity Forms** — compress visitor photos on single- and multi-file fields before they reach the server.
+🌐 **CDN URL** — map CDN image addresses to local files for every WebP mode.
+⭐ **Priority support and updates**
 
 **[Explore Premium](https://pluginarium.com/squeeze/#premium)**
 
-== How does Squeeze work? ==
-Open the Media Library, run Bulk Squeeze, or upload a new image — Squeeze runs Google Chrome team–backed codecs (the same family as Squoosh.app) inside your browser via Web Workers. No account, no API key, no off-site upload queue.
+> 🌐 **[Squeeze website](https://pluginarium.com/squeeze/)**
+> 📖 **[Plugin documentation](https://pluginarium.com/squeeze/squeeze-documentation/)**
 
-[Full documentation](https://pluginarium.com/squeeze/squeeze-documentation/)
+> 🗳️ **Help me improve Squeeze.** Two minutes, a few questions about images on your site. No pitch. **[Take the poll](https://form.typeform.com/to/MuxSTPlX#src=wporg_readme)**
 
 == Installation ==
-1. Install **Squeeze** from the WordPress Plugin Directory (Plugins → Add New → search “Squeeze image” or “webp converter wordpress”).
-2. Activate the plugin.
-3. Go to **Settings → Squeeze** and enable **Squeeze on upload** and **Direct WebP conversion** if you want automatic WebP for new uploads.
-4. **First squeeze:** open **Media Library**, click any image, and use **Squeeze** on the attachment screen—or run **Bulk Squeeze** under Settings → Squeeze for existing library images.
-5. Optional: test **Direct WebP** on a staging copy before enabling on a live site with hard-coded image URLs.
+1. Install Squeeze from Plugins → Add New (search “Squeeze”).
+2. Activate it.
+3. Open Settings → Squeeze. Turn on **Squeeze on upload** and **Direct WebP** if you want new uploads converted automatically.
+4. To try one image, open Media → Library, edit an attachment, and click **Squeeze**. For the whole library, use **Bulk Squeeze** on the Squeeze screen.
+5. If the site already has hard-coded image URLs, try Direct WebP on a staging copy first.
 
 == Frequently Asked Questions ==
-= How does the plugin work? =
 
-Squeeze compresses images in your browser using Web Workers and open-source codecs (MozJPEG for JPEG, Browser Image Compression for PNG, WebP and AVIF encoders). You can squeeze from the Media Library, bulk tools, custom folders, during upload in supported editors, or on front-end form file fields (Contact Form 7; Gravity Forms in Premium).
+= How does Squeeze compress images? =
 
-= Do I need an API key or cloud account? =
+In your browser, in a Web Worker. JPEG uses MozJPEG. PNG, WebP, and AVIF use the same codec family as [Squoosh.app](https://squoosh.app). Run it from the attachment screen, Bulk Squeeze, a folder on the server, on upload, or on a Contact Form 7 file field (Gravity Forms is in Premium).
 
-No. Squeeze does not require ShortPixel, Imagify, or any third-party API. There are no per-month image caps imposed by the plugin.
+There is no API key and no monthly cap. Image bytes are not sent to a compression service, so a bulk run does not stop when a ShortPixel, Imagify, or Smush plan runs out of credits. Keep the browser tab open until it finishes.
 
-= What makes Squeeze different from ShortPixel, Imagify, or Smush? =
+= Will this work without Imagick? =
 
-* **Unlimited** squeezes (no SaaS quota — finish a bulk run even when a cloud plan would stop mid-library).
-* **Works without Imagick:** compression runs in the admin browser, so weak shared hosting is fine.
-* **Privacy:** files stay on your server; image bytes are not sent to a third-party compression API.
-* **Direct WebP** can replace originals instead of keeping parallel JPG + WebP copies.
-* **No recurring API cost** for compression itself.
-* **Niche integrations:** Voxel pre-upload, Gutenberg/GenerateBlocks on upload, Contact Form 7 form uploads; Elementor and Gravity Forms in Premium.
+Yes. Squeeze does not use Imagick, `exec()`, or server binaries.
 
-= How fast is compression? =
+Speed depends on your computer and the file. Large PNGs are the slow ones. If you see “Request timed out”, raise **Squeeze timeout** under Settings → Squeeze → Basic Settings (default is 60 seconds). Very large images can hit a safety limit so the browser does not run out of memory; Squeeze can still save the squeezed original and skip the extra thumbnail pass.
 
-Speed depends on your computer and image size. Large PNGs can take longer; increase **Squeeze timeout** under Settings → Squeeze → Basic Settings if needed. Very large images may hit a soft megapixel limit for browser safety; Squeeze can still upload a squeezed original and skip the extra after-upload thumbnail pass.
+= How does WebP delivery work? =
 
-= Are images sent to an external server? =
+Pick one mode under Settings → Squeeze:
 
-No. Processing is client-side in wp-admin (and in supported front-end upload flows). Your image bytes are not sent to Squeeze’s servers for compression.
+1. **Direct WebP.** The file on disk becomes `.webp`.
+2. **Rewrite `<img>` src.** Originals stay. HTML points at files in `wp-content/squeeze-webp/`.
+3. **Server delivery.** URLs stay the same. This writes `.htaccess` rules and needs Apache `mod_rewrite`. On Nginx, use one of the other two modes unless you add the rules yourself.
 
-= Can Squeeze convert images to WebP? =
+Direct WebP changes filenames. On a site that is already live, test on staging. **Replace Image URLs** only rewrites `src` in the page HTML. It does not edit URLs stored in the database.
 
-Yes. Enable **Direct WebP conversion** under Basic Settings to convert new uploads to WebP and replace the original file. You can also use legacy modes that keep JPG/PNG and store WebP in `wp-content/squeeze-webp/` with URL rewrite or .htaccess delivery.
+If you deactivate Squeeze after Direct WebP, hard-coded `.jpg` or `.png` links can 404. Pick the image again in the editor, or restore the `.bak` backup. The rewrite modes simply stop rewriting when the plugin is off. The original files are still on disk.
 
-= Is it safe to replace images with WebP? =
+= Does it work with WP Offload Media? =
 
-Yes for new uploads when you understand URL changes. For existing sites, test on a staging copy first. **Replace Image URLs** rewrites `src` in page HTML at render time (database URLs unchanged). If you deactivate the plugin while Direct WebP is on, some hard-coded `.jpg` links may break — reselect images from the Media Library or restore from `.bak` backups.
+Direct WebP does. The `.webp` file is offloaded like any other upload (S3, GCS, DigitalOcean Spaces, and similar). Squeeze can also compress images that live only on the CDN.
 
-= Will images break if I deactivate the plugin? =
+The other two WebP modes do not. Files in `squeeze-webp/` are not pushed to the bucket, and `.htaccess` never runs for a CDN URL. When Offload Media is active, the WebP settings screen says this and points you at Direct WebP.
 
-If **Direct WebP** replaced originals, some content may still reference old `.jpg`/`.png` URLs. Reselect images in the editor or restore backups. HTML-only URL rewrite modes stop rewriting when the plugin is off, but original files remain on disk.
+= Which editors, forms, and plugins are supported? =
 
-= How are WebP images served? =
+**Squeeze on upload** covers Gutenberg, GenerateBlocks, Instant Images, and the Voxel theme (create-post and file/gallery fields). Elementor is in Premium. FileBird folders are fine; bulk and single squeeze still work.
 
-Choose one of three modes in **WebP delivery**:
-
-1. **Direct WebP (recommended)** — file on disk becomes `.webp`; lowest storage.
-2. **Rewrite `<img>` src** — keeps originals; serves WebP URLs in HTML output.
-3. **Server delivery** — keeps URLs; `.htaccess` serves WebP bytes to supporting browsers.
-
-Premium **CDN URL** helps map CDN paths to local files for all modes.
-
-= Does Squeeze work with WP Offload Media (WP Offload S3 / AS3CF)? =
-
-Yes. Squeeze can compress CDN-hosted images (including when local files are removed), and **Direct WebP** works with WP Offload Media: converted `.webp` files are uploaded to your bucket/CDN automatically.
-
-**Recommended — Direct WebP:** Converts the file in place to `.webp`. WP Offload Media then syncs it to S3, GCS, DigitalOcean Spaces, and similar providers.
-
-**Not compatible — Rewrite `<img>` src to WebP URLs in HTML:** WebP sidecars live in a local `squeeze-webp/` folder and are not pushed to external storage, so they cannot be served from your CDN URL.
-
-**Not compatible — Keep JPEG/PNG URLs — server serves WebP (.htaccess):** Apache rewrite rules only apply to requests that hit your origin. Offloaded image URLs point at the CDN and never pass through `.htaccess`.
-
-When WP Offload Media is active, Squeeze shows these warnings in **WebP delivery** settings and recommends **Direct WebP**.
-
-= Why do I see "Image conversion blocked by browser privacy setting"? =
-
-Your browser blocked canvas access (common with Firefox `privacy.resistFingerprinting`). Set `privacy.resistFingerprinting` to `false` in `about:config`, use Chrome/Edge, or a profile without strict fingerprinting resistance.
-
-= Does Squeeze work with the Voxel theme? =
-
-Yes (free). Pre-upload compression runs on Voxel create-post and file/gallery AJAX uploads so images are smaller before they reach the server.
-
-= Does Squeeze work with Elementor? =
-
-On-upload squeeze in Elementor is a **Premium** feature. The free version supports Gutenberg, GenerateBlocks, Voxel, and Contact Form 7 form uploads (when **Squeeze form uploads** is enabled).
-
-= Does Squeeze work with Contact Form 7? =
-
-Yes (free). Enable **Squeeze form uploads** under Settings → Squeeze → Basic Settings. Images picked in CF7 file fields are compressed in the visitor’s browser before submit. Keeps the original format (Direct WebP does not apply to form uploads).
-
-= Does Squeeze work with Gravity Forms? =
-
-Yes, in **Premium**, when **Squeeze form uploads** is enabled. Single-file and multi-file (Plupload) fields are supported. Free Squeeze covers Contact Form 7 form uploads, not Gravity Forms.
-
-= What is the difference between Squeeze on upload and Squeeze form uploads? =
-
-**Squeeze on upload** covers Media Library / editor / theme pipelines (Gutenberg, GenerateBlocks, Instant Images, Voxel; Elementor in Premium). **Squeeze form uploads** covers front-end form file fields (Contact Form 7; Gravity Forms in Premium). They are separate checkboxes.
-
-= Does Squeeze work with GenerateBlocks? =
-
-Yes. GenerateBlocks media blocks support the same on-upload squeeze as the core Image block when **Squeeze on upload** is enabled under Basic Settings.
+**Squeeze form uploads** is a separate checkbox. It covers Contact Form 7 file fields. Gravity Forms single- and multi-file fields are in Premium. Form uploads keep the original format. Direct WebP does not apply there.
 
 = What if the squeezed file is larger than the original? =
 
-Squeeze can skip replacing an upload when the compressed file would be larger (common with already-optimized PNGs). Lower JPEG/WebP quality in the format tabs, exclude the asset under **Excluded images**, or squeeze a smaller registered thumbnail size.
+Squeeze keeps the original. That is common with PNGs that are already small. Lower the quality on the format tab, add the file under **Excluded images** (one URL or filename pattern per line), or squeeze a smaller thumbnail size.
 
-= How do .bak backup files work? =
+= How do backups work? =
 
-Enable **Create backup** in Basic Settings before squeezing. Squeeze saves a `.bak` copy next to the file. For Media Library images you can **Restore Original Image** from the list or attachment screen. For Directory Squeeze, use **Restore backups in selected folders** (in-place restore; `.bak` is removed after success). With Direct WebP, backups are WebP as well (e.g. `image.bak.webp`). Remove unneeded library backups with **Delete Backup Image**.
+Turn on **Create backup** before you squeeze. A `.bak` file is saved next to the image. In the Media Library, use **Restore Original Image**. For a folder squeeze, use **Restore backups in selected folders**: the live file is replaced and the `.bak` is removed. With Direct WebP the backup is WebP too, for example `image.bak.webp`. **Delete Backup Image** removes library backups you no longer need.
 
-= Does Squeeze work with Instant Images? =
+Take a normal site backup before a large bulk run.
 
-Yes. When **Squeeze on upload** is enabled, images imported via Instant Images (Media Library page, media modal, or editor sidebar) are squeezed after they land in the Media Library—including backups, Direct WebP, and thumbnail rules from your Squeeze settings.
+= Which formats are supported, including iPhone photos? =
 
-= Does WebP server delivery need Apache mod_rewrite? =
+JPEG, PNG, WebP, and AVIF. GIF is skipped.
 
-The **separate folder + server-side delivery** mode writes `.htaccess` rules and needs **mod_rewrite** on Apache. If mod_rewrite is unavailable, use **Direct WebP** or **Rewrite `<img>` src** instead. On Nginx or other stacks without Apache rules, prefer Direct WebP or HTML rewrite unless you add equivalent server rewrites yourself.
+HEIC/HEIF is converted in the browser on Media Library upload when **Squeeze on upload** is on and HEIC/HEIF is selected under Image formats: to JPEG, or to WebP when Direct WebP is on. While Squeeze on upload is on, WordPress 7.1’s own browser processing (including its HEIC/HDR path) stays off, so uploads use your Squeeze settings. Turn Squeeze on upload off, or uncheck HEIC/HEIF, if you want core to handle HEIC. Firefox and Safari already upload through the server.
 
-= Does Squeeze work on WordPress multisite? =
+You can still squeeze an existing `.heic` attachment by hand when HEIC/HEIF is selected and the file on disk is still HEIC.
 
-Yes on standard multisite installs—each site has its own Squeeze settings and Media Library. Test **Direct WebP** on a staging subsite before bulk conversion across a large network.
+= I see “Image conversion blocked by browser privacy setting” =
 
-= Which codecs does Squeeze use? =
+The browser blocked canvas access. In Firefox this is usually `privacy.resistFingerprinting`. Set it to `false` in `about:config`, or use Chrome or Edge.
 
-MozJPEG (JPEG), Browser Image Compression (PNG), plus WebP and AVIF encoders—the same technology family as [Squoosh.app](https://squoosh.app) by the Chrome team.
+= Does it work on multisite and with WooCommerce? =
 
-= Why use image compression on WordPress? =
+Each site in a network has its own settings and Media Library. Try Direct WebP on one subsite before you convert a large network.
 
-Smaller images improve LCP and overall speed, reduce bandwidth bills, and free disk space—especially when combined with WebP.
+WooCommerce product images are included in bulk squeeze when they are normal attachments. Choose the sizes under **Squeeze thumbnails**, including WooCommerce sizes when they are listed.
 
-= Which formats are supported? =
+= Does Squeeze send any data off the site? =
 
-JPEG, PNG, WebP, AVIF, and HEIC/HEIF (when selected under Image formats). GIF files are not squeezed. HEIC/HEIF from iPhones are converted in the browser on Media Library upload when **Squeeze on upload** is enabled and HEIC/HEIF is selected (JPEG normally, or WebP with Direct WebP, including backups). When Squeeze on upload is off or HEIC/HEIF is unchecked, HEIC is left as-is so WordPress 7.1 core HEIC/HDR can handle it, or you can Squeeze manually later (only when HEIC/HEIF is selected).
+Image bytes stay in the browser. The Privacy section covers the activity log (on by default, stored on your server) and optional usage telemetry (off unless you opt in).
 
-= Does Squeeze work with WordPress 7.1 client-side media processing? =
+= Can I help translate Squeeze? =
 
-Yes. While **Squeeze on upload** is enabled, Squeeze turns off WordPress 7.1’s built-in browser image processing so Gutenberg uploads use Squeeze quality, Direct WebP, backups, and thumbnail overwrite. Firefox and Safari already use the server upload path.
-
-On Media Library upload with **Squeeze on upload** enabled and HEIC/HEIF selected under Image formats, Squeeze converts HEIC/HEIF in the browser to JPEG or WebP (with your quality settings, Direct WebP, and backups). WordPress 7.1’s own HEIC/HDR client pipeline is disabled while Squeeze on upload is on — turn Squeeze on upload off (or uncheck HEIC/HEIF) to use core HEIC/HDR instead. Manual Squeeze of already-uploaded `.heic` attachments is available only when HEIC/HEIF is selected and the file is still HEIC on disk.
-
-= Can I compress many images at once? =
-
-Yes. Use **Bulk Squeeze** (Media Library attachments) or **Directory Squeeze** for any folder under your site root. When **Backup original** is enabled, Directory Squeeze also writes `.bak` files beside images. Use **Restore backups in selected folders** to restore in place (live file overwritten, `.bak` deleted). Media Library images still use **Restore Original Image** on the attachment. Still take a site backup before a large run.
-
-= Can I exclude images? =
-
-Yes. List URL or filename patterns (one per line) under **Excluded images** in Basic Settings.
-
-= Can I customize compression quality? =
-
-Yes. Settings → Squeeze has tabs for JPEG, PNG, WebP, and AVIF quality and advanced options.
-
-= Bulk squeeze seems stuck on a large PNG — what should I do? =
-
-Wait for completion or a timeout message. Increase **Squeeze timeout** (default 60 seconds). Very large PNGs may exceed browser memory on low-end devices.
-
-= How do I fix "Request timed out"? =
-
-Go to Settings → Squeeze → Basic Settings and raise **Squeeze timeout**. If it still fails, resize the source image or squeeze a smaller derivative.
-
-= Is Squeeze a good ShortPixel or Imagify alternative? =
-
-Yes, if you hit a **monthly credit or MB cap mid-bulk**, do not want an API key, or prefer not to upload client photos to a cloud optimizer. Squeeze does not impose a per-month image quota: compression runs in your browser and results stay on your WordPress site. Free covers bulk, Direct WebP, and on-upload squeeze in Gutenberg / GenerateBlocks / Voxel; Premium adds workflow tools (comparison, Elementor, Gravity Forms), not more “credits.” You trade SaaS hands-off convenience for privacy, predictable cost, and no upload caps.
-
-= Smush or EWWW fails on my shared host (no Imagick). Will Squeeze work? =
-
-Yes. Squeeze does not need Imagick, `exec()`, or server binaries. It uses browser codecs (the same family as Squoosh.app) in the tab you have open. If a server-side optimizer times out, says Imagick is missing, or stalls on large PNGs, Squeeze can still compress and convert to WebP from wp-admin. Keep the browser tab open during Bulk Squeeze; raise **Squeeze timeout** under Basic Settings if a single huge file needs longer.
-
-= How does Squeeze compare to EWWW Image Optimizer? =
-
-Both can optimize without a third-party compression API. Squeeze focuses on **client-side codecs in the browser** (Squoosh-family encoders) so it still works when the host blocks Imagick/`exec()`, plus **Direct WebP replacement** on disk, **pre-upload squeeze** in Gutenberg, GenerateBlocks, and Voxel, and **form uploads** (Contact Form 7; Gravity Forms in Premium). EWWW often relies on server-side tools or paid cloud tiers. Choose Squeeze when the host is weak, you want no external compression queue, and strong WebP storage savings.
-
-= How do I compress my first image after installing? =
-
-Activate the plugin, open **Media Library →** any image → **Squeeze** on the attachment screen. For many images at once, go to **Settings → Squeeze → Bulk Squeeze** and run **Bulk Media Library Squeeze**. Enable **Squeeze on upload** under Basic Settings for automatic optimization on new uploads.
-
-= Does Squeeze work with FileBird? =
-
-Yes. Squeeze is compatible with the FileBird media folder plugin; bulk and attachment squeeze work with FileBird-organized libraries.
-
-= Can I use Squeeze on a staging site first? =
-
-Recommended—especially before **Direct WebP conversion** on an existing site. Test themes, page builders, and any hard-coded `.jpg`/`.png` URLs on staging, then enable on production.
-
-= Does bulk squeeze include WooCommerce images? =
-
-Yes, when images are normal Media Library attachments (product galleries, thumbnails registered in WordPress). Select the thumbnail sizes you want under **Squeeze thumbnails** in Basic Settings, including WooCommerce sizes when listed.
-
-= Is browser-side compression suitable for GDPR or membership sites? =
-
-Yes. Image bytes are not sent to Squeeze’s servers for compression—processing runs locally in the administrator’s browser (and supported front-end upload flows). This helps sites that must avoid third-party image processing services.
-
-= Does Squeeze collect usage analytics? =
-
-Only if you opt in. See the **Privacy** section below for what is shared, where it goes, and how to opt out.
-
-= Where is the full documentation? =
-
-[https://pluginarium.com/squeeze/squeeze-documentation/](https://pluginarium.com/squeeze/squeeze-documentation/)
-
-= How can I help improve Squeeze? =
-
-Take a 3-minute poll about the last time image size or format got in the way of a real site. There is no pitch. Answers are used to decide what to build next. [Take the poll](https://form.typeform.com/to/YOUR_FORM_ID).
-
-= How can I help translate Squeeze? =
-
-Squeeze is translated on [translate.wordpress.org](https://translate.wordpress.org/projects/wp-plugins/squeeze/) (WordPress Polyglots). German, Spanish, and French packs ship with the plugin; community suggestions and reviews there keep them current and unlock official language packs.
-
-* [German (de_DE)](https://translate.wordpress.org/projects/wp-plugins/squeeze/stable/de/default/)
-* [Spanish (es_ES)](https://translate.wordpress.org/projects/wp-plugins/squeeze/stable/es/default/)
-* [French (fr_FR)](https://translate.wordpress.org/projects/wp-plugins/squeeze/stable/fr/default/)
-
-New to translating WordPress? See the [Polyglots how-to](https://make.wordpress.org/polyglots/handbook/translating/how-to-translate/).
+Yes. Translations live on [translate.wordpress.org](https://translate.wordpress.org/projects/wp-plugins/squeeze/). German, Spanish, and French already ship with the plugin.
 
 == Privacy ==
 
 Image compression runs in your browser; Squeeze does not upload your images to a third-party optimizer.
+
+The optional **Activity log** (on by default under Settings → Squeeze) writes compression and restore events to a local file in `wp-content/uploads/squeeze-logs/` (random filename; Download and Clear on the settings screen). That file can include filenames, media URLs, and WordPress user IDs so support can diagnose failures. It stays on your site, is never sent automatically anywhere, and you can turn logging off or clear the file anytime. The filename is unguessable.
 
 Optional anonymous usage telemetry is **off by default**. If you opt in (Settings → Squeeze, or the one-time notice on Squeeze admin screens only), Squeeze may send named feature events—for example `settings_saved` (a snapshot of options such as WebP mode, form uploads, backup, and selected formats when you save), bulk/single squeeze start or finish, upload squeeze, and upgrade UI clicks. Events go to a first-party endpoint (`telemetry.pluginarium.com`) and are processed with PostHog EU Cloud. They include plugin version, free/premium edition, and an anonymized site id—not image bytes, filenames, attachment IDs, or media URLs. Individual setting toggles are not sent until you save. Opting out never blocks features; you can change your choice anytime under Settings → Squeeze.
 
@@ -303,6 +151,9 @@ Optional anonymous usage telemetry is **off by default**. If you opt in (Setting
 15. iPhone HEIC → WebP on upload — 555 KB HEIC lands as 392 KB WebP (same dimensions).
 
 == Changelog ==
+= 1.8.4 =
+* Activity log (on by default): local compression/restore event file under `wp-content/uploads/squeeze-logs/` with size limit, Download/Clear on Settings → Squeeze — stays on your site, never sent automatically (see Privacy)
+
 = 1.8.3.2 =
 * HEIC + Direct WebP: encode the full image from the HEIC source, then build thumbs like JPG (worker from live size URLs) — no main-thread thumb encode
 * Fix Direct WebP naming for big-image / Imagick HEIC uploads: live file is `photo.webp` (not `photo-scaled.webp` / `photo-scaled-NxN.webp`); keep a mirrored `*-scaled.webp` only when the pre-convert source was already `*-scaled.jpg`

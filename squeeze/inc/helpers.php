@@ -1081,6 +1081,8 @@ class SqueezeHelpers extends SqueezeInit {
 		\delete_transient( self::TRANSIENT_SITE_SAVINGS );
 		self::$cached_squeeze_options = null;
 
+		Logger::uninstall_delete();
+
 		global $wpdb;
 		$wpdb->delete( $wpdb->postmeta, array( 'meta_key' => 'squeeze_is_compressed' ) );
 		$wpdb->delete( $wpdb->postmeta, array( 'meta_key' => 'squeeze_compression_failed' ) );
@@ -1616,6 +1618,8 @@ class SqueezeHelpers extends SqueezeInit {
 			'cdn_url' => '',
 			'backup_original' => true,
 			'clear_data_on_uninstall' => false,
+			'logging_enabled' => true,
+			'log_max_size_mb' => 50,
 			'compress_formats' => self::ALLOWED_IMAGE_FORMATS,
 			'compress_thumbs' => array('large' => 'on', 'full' => 'on'),
 			'max_width' => '',

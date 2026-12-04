@@ -5,7 +5,7 @@
  * Description: Browser-based image compression & WebP—no API keys or quotas. Works on any hosting; Premium adds Media Library comparison, Bulk from a page, Elementor, Gravity Forms uploads, and CDN URL mapping.
  * Author URI:  https://pluginarium.com
  * Author:      Bogdan Bendziukov
- * Version:     1.8.3.2
+ * Version:     1.8.4
  *
  * Text Domain: squeeze
  * Domain Path: /languages
@@ -25,7 +25,7 @@ class SqueezeInit {
     /**
      * Plugin version
      */
-    const VERSION = '1.8.3.2';
+    const VERSION = '1.8.4';
 
     /**
      * Freemius checkout base (no UTM). Use get_checkout_url() for placement-specific links.
@@ -138,6 +138,8 @@ class SqueezeInit {
 
     public static $SqueezeTelemetry;
 
+    public static $SqueezeLogger;
+
     public static $UPGRADE_URL;
 
     public static $SETTINGS_URL;
@@ -173,11 +175,13 @@ class SqueezeInit {
         $this->load_settings();
         $this->load_review_notice();
         $this->load_telemetry();
+        $this->load_logger();
         self::$SqueezeHelpers = new SqueezeHelpers();
         self::$SqueezeSettings = new SqueezeSettings();
         self::$SqueezeHandlers = new SqueezeHandlers();
         self::$SqueezeReviewNotice = new SqueezeReviewNotice();
         self::$SqueezeTelemetry = new Telemetry();
+        self::$SqueezeLogger = new Logger();
         $this->maybe_disable_client_side_media_processing();
         // Defer compat module loading until after all plugins have initialised.
         // If load_compat() runs in __construct() the WP Offload Media class may not
@@ -227,6 +231,12 @@ class SqueezeInit {
      * Core CSMP encodes in the browser then sideloads thumbs and finalize — that double-encodes
      * Squeeze uploads and races thumbnail overwrite. Squeeze converts HEIC on upload itself;
      * users who want core HEIC / HDR thumbs can disable Squeeze on upload.
+     *
+     * The same `wp_client_side_media_processing_enabled` filter covers WordPress 7.2 surfaces
+     * that now use CSMP when enabled: Media Library grid (`upload.php`), Add New Media File
+     * (`media-new.php`), and every `wp.media` frame (featured image, Image block library,
+     * site editor, block widgets). With on-upload on, those screens keep Plupload so Squeeze
+     * upload hooks still run.
      */
     public function maybe_disable_client_side_media_processing() {
         if ( !function_exists( 'wp_is_client_side_media_processing_enabled' ) ) {
@@ -343,6 +353,10 @@ class SqueezeInit {
 
     public function load_telemetry() {
         require_once self::$PLUGIN_DIR . 'inc/telemetry.php';
+    }
+
+    public function load_logger() {
+        require_once self::$PLUGIN_DIR . 'inc/logger.php';
     }
 
     /**

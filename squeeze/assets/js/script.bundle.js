@@ -431,12 +431,14 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   "whenFormCompressionsIdle": () => (/* binding */ whenFormCompressionsIdle)
 /* harmony export */ });
 /* harmony import */ var _helpers_js__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./helpers.js */ "./assets/js/helpers.js");
+/* harmony import */ var _logger_js__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./logger.js */ "./assets/js/logger.js");
 /**
  * Shared front-end form compression helpers (GF / WPForms / CF7 adapters).
  * Thin wrapper around window.Squeeze.compressBeforeUpload: fail-open File out,
  * optional progress field UI, and submit gating while workers run.
  * Keeps the original image format — Direct WebP does not apply to form uploads.
  */
+
 
 
 
@@ -796,6 +798,10 @@ async function compressFormFile(file, options = {}) {
 
     if (!base64Obj?.base64) {
       fcWarn("compress returned no data; using original:", file.name);
+      _logger_js__WEBPACK_IMPORTED_MODULE_1__["default"].log('WARN', 'form_compress', 'compress returned no data; using original', {
+        filename: String(file.name || ''),
+        original_bytes: inBytes,
+      });
       return file;
     }
 
@@ -815,13 +821,29 @@ async function compressFormFile(file, options = {}) {
         file.name,
         `(${inBytes} B vs ${outFile.size} B in ${ms} ms)`
       );
+      _logger_js__WEBPACK_IMPORTED_MODULE_1__["default"].log('WARN', 'form_compress', 'compressed larger than original; using original', {
+        filename: String(file.name || ''),
+        original_bytes: inBytes,
+        squeezed_bytes: outFile.size,
+        ms,
+      });
       return file;
     }
 
     fcLog("compressed:", file.name, `(${inBytes} B → ${outFile.size} B in ${ms} ms)`);
+    _logger_js__WEBPACK_IMPORTED_MODULE_1__["default"].log('INFO', 'form_compress', 'form compress ok', {
+      filename: String(file.name || ''),
+      original_bytes: inBytes,
+      squeezed_bytes: outFile.size,
+      ms,
+    });
     return outFile;
   } catch (e) {
     fcWarn("compress failed; using original:", file?.name, e);
+    _logger_js__WEBPACK_IMPORTED_MODULE_1__["default"].log('ERROR', 'form_compress', e, {
+      filename: String(file?.name || ''),
+      original_bytes: inBytes,
+    });
     return file;
   } finally {
     if (showProgress) hideFormCompressProgress(fieldEl);
@@ -1566,7 +1588,7 @@ function initGfUploadCompat(compressOptions) {
 "use strict";
 __webpack_require__.r(__webpack_exports__);
 /* harmony export */ __webpack_require__.d(__webpack_exports__, {
-/* harmony export */   "bindUploadHooks": () => (/* reexport safe */ _upload_parallel_js__WEBPACK_IMPORTED_MODULE_3__.bindUploadHooks),
+/* harmony export */   "bindUploadHooks": () => (/* reexport safe */ _upload_parallel_js__WEBPACK_IMPORTED_MODULE_5__.bindUploadHooks),
 /* harmony export */   "handleBulkButtonClick": () => (/* binding */ handleBulkButtonClick),
 /* harmony export */   "handleBulkFromPage": () => (/* binding */ handleBulkFromPage),
 /* harmony export */   "handleBulkToggle": () => (/* binding */ handleBulkToggle),
@@ -1588,7 +1610,11 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _helpers_js__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./helpers.js */ "./assets/js/helpers.js");
 /* harmony import */ var _bulk_timing_js__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./bulk-timing.js */ "./assets/js/bulk-timing.js");
 /* harmony import */ var _telemetry_js__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ./telemetry.js */ "./assets/js/telemetry.js");
-/* harmony import */ var _upload_parallel_js__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ./upload-parallel.js */ "./assets/js/upload-parallel.js");
+/* harmony import */ var _logger_js__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ./logger.js */ "./assets/js/logger.js");
+/* harmony import */ var _readable_message_js__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(/*! ./readable-message.js */ "./assets/js/readable-message.js");
+/* harmony import */ var _upload_parallel_js__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(/*! ./upload-parallel.js */ "./assets/js/upload-parallel.js");
+
+
 
 
 
@@ -1603,7 +1629,7 @@ const { __, sprintf } = wp.i18n; // Import __() from wp.i18n
 
 const updateUI = (initId, response) => {
   const statusEl = _helpers_js__WEBPACK_IMPORTED_MODULE_0__.elements.postsFilterForm?.querySelector(`#post-${initId} .column-squeeze .squeeze_status`);
-  if (statusEl) statusEl.innerHTML = response?.data?.message ?? response?.data ?? response;
+  if (statusEl) statusEl.innerHTML = (0,_readable_message_js__WEBPACK_IMPORTED_MODULE_4__.toReadableMessage)(response?.data?.message ?? response?.data ?? response);
 
   const gridItem = document.querySelector(`.media-frame.mode-grid .attachment[data-id="${initId}"]`);
   if (gridItem) {
@@ -1633,7 +1659,7 @@ const checkPaused = (data, page) => {
 
 const logAndThumbnail = async (filename, response, wrapper) => {
   const isSuccess = response?.success !== false;
-  const message = response?.data?.message ?? response?.data;
+  const message = (0,_readable_message_js__WEBPACK_IMPORTED_MODULE_4__.toReadableMessage)(response?.data?.message ?? response?.data);
 
   await _helpers_js__WEBPACK_IMPORTED_MODULE_0__.logMessage(message, {
     mediaLogWrapper: wrapper,
@@ -1706,8 +1732,8 @@ const handleDirectoryPathRestore = async (event) => {
     const response = await window.Squeeze.restorePathBackups(path);
 
     if (!response?.success) {
-      const errMsg = response?.data ?? __('Restore failed.', 'squeeze');
-      await _helpers_js__WEBPACK_IMPORTED_MODULE_0__.logMessage(typeof errMsg === 'string' ? errMsg : String(errMsg), {
+      const errMsg = (0,_readable_message_js__WEBPACK_IMPORTED_MODULE_4__.toReadableMessage)(response?.data, __('Restore failed.', 'squeeze'));
+      await _helpers_js__WEBPACK_IMPORTED_MODULE_0__.logMessage(errMsg, {
         iconId: 'ban-sign-icon',
         isWarning: true,
       });
@@ -1717,7 +1743,7 @@ const handleDirectoryPathRestore = async (event) => {
       });
       _helpers_js__WEBPACK_IMPORTED_MODULE_0__.showPopupMessage({
         title: __('Restore failed', 'squeeze'),
-        message: typeof errMsg === 'string' ? errMsg : __('Restore failed.', 'squeeze'),
+        message: errMsg,
         type: 'error',
       });
       return;
@@ -1777,7 +1803,7 @@ const handleDirectoryPathRestore = async (event) => {
     });
   } catch (error) {
     console.error(error);
-    await _helpers_js__WEBPACK_IMPORTED_MODULE_0__.logMessage(error?.message ?? String(error), {
+    await _helpers_js__WEBPACK_IMPORTED_MODULE_0__.logMessage((0,_readable_message_js__WEBPACK_IMPORTED_MODULE_4__.toReadableMessage)(error, __('Restore failed.', 'squeeze')), {
       iconId: 'ban-sign-icon',
       isWarning: true,
     });
@@ -1819,7 +1845,7 @@ const handleSingleBtnClick = async (event, timeoutId) => {
         const compressData = await Squeeze.handleCompress(attachment);
         squeezeResponse = await Squeeze.handleUpload({ attachment, base64: compressData });
 
-        squeezeStatus.innerHTML = squeezeResponse?.data?.message ?? squeezeResponse?.data ?? squeezeResponse;
+        squeezeStatus.innerHTML = (0,_readable_message_js__WEBPACK_IMPORTED_MODULE_4__.toReadableMessage)(squeezeResponse?.data?.message ?? squeezeResponse?.data ?? squeezeResponse);
 
         if (event.target.closest("td.field")) {
           const table = event.target.closest("td")?.querySelector(".squeeze_status .squeeze-comparison-table");
@@ -1861,16 +1887,26 @@ const handleSingleBtnClick = async (event, timeoutId) => {
         // Premium comparison preview listens and refreshes before/after labels.
         if (squeezeResponse?.success !== false) {
           _telemetry_js__WEBPACK_IMPORTED_MODULE_2__["default"].track('single_squeeze');
+          _logger_js__WEBPACK_IMPORTED_MODULE_3__["default"].log('INFO', 'single_squeeze', 'single squeeze ok', {
+            attachment_id: Number(attachmentID) || 0,
+          });
           document.dispatchEvent(new CustomEvent('squeeze:attachment-file-changed', {
             detail: {
               attachmentId: Number(attachmentID),
               beforeBytes: compressedBytes,
             },
           }));
+        } else {
+          _logger_js__WEBPACK_IMPORTED_MODULE_3__["default"].log('ERROR', 'single_squeeze', squeezeResponse?.data?.message ?? squeezeResponse?.data ?? 'single squeeze failed', {
+            attachment_id: Number(attachmentID) || 0,
+          });
         }
       } catch (error) {
         console.error(error);
-        squeezeStatus.innerHTML = error?.message ?? error;
+        _logger_js__WEBPACK_IMPORTED_MODULE_3__["default"].log('ERROR', 'single_squeeze', error, {
+          attachment_id: Number(attachmentID) || 0,
+        });
+        squeezeStatus.innerHTML = (0,_readable_message_js__WEBPACK_IMPORTED_MODULE_4__.toReadableMessage)(error);
       } finally {
         // Always preserve the "Restore original" button so the user can still revert
         // after a failed squeeze (result larger than original) or a successful one.
@@ -1884,7 +1920,10 @@ const handleSingleBtnClick = async (event, timeoutId) => {
     });
   } catch (error) {
     console.error(error);
-    squeezeStatus.innerHTML = error?.message ?? error;
+    _logger_js__WEBPACK_IMPORTED_MODULE_3__["default"].log('ERROR', 'single_squeeze', error, {
+      attachment_id: Number(attachmentID) || 0,
+    });
+    squeezeStatus.innerHTML = (0,_readable_message_js__WEBPACK_IMPORTED_MODULE_4__.toReadableMessage)(error);
     event.target.remove();
     window.onbeforeunload = null;
     if (timeoutId) clearTimeout(timeoutId);
@@ -1903,10 +1942,13 @@ const handleRestoreBtnClick = async (event) => {
 
   try {
     const response = await Squeeze.handleRestore(attachmentID);
-    statusEl.innerHTML = response?.data?.message ?? response?.data ?? response;
+    statusEl.innerHTML = (0,_readable_message_js__WEBPACK_IMPORTED_MODULE_4__.toReadableMessage)(response?.data?.message ?? response?.data ?? response);
 
     if (response?.success !== false) {
       _telemetry_js__WEBPACK_IMPORTED_MODULE_2__["default"].track('single_restore');
+      _logger_js__WEBPACK_IMPORTED_MODULE_3__["default"].log('INFO', 'single_restore', 'single restore ok', {
+        attachment_id: Number(attachmentID) || 0,
+      });
       await refreshAttachmentFileSizeAfterRestore(event.target, attachmentID, response);
       const restoredBytes = typeof response?.data?.filesize === 'number' ? response.data.filesize : null;
       document.dispatchEvent(new CustomEvent('squeeze:attachment-file-changed', {
@@ -1915,10 +1957,17 @@ const handleRestoreBtnClick = async (event) => {
           beforeBytes: restoredBytes,
         },
       }));
+    } else {
+      _logger_js__WEBPACK_IMPORTED_MODULE_3__["default"].log('ERROR', 'single_restore', response?.data?.message ?? response?.data ?? 'single restore failed', {
+        attachment_id: Number(attachmentID) || 0,
+      });
     }
   } catch (error) {
     console.error(error);
-    statusEl.innerHTML = error?.message ?? JSON.stringify(error, null, 2);
+    _logger_js__WEBPACK_IMPORTED_MODULE_3__["default"].log('ERROR', 'single_restore', error, {
+      attachment_id: Number(attachmentID) || 0,
+    });
+    statusEl.innerHTML = (0,_readable_message_js__WEBPACK_IMPORTED_MODULE_4__.toReadableMessage)(error);
   } finally {
     // Re-enable whichever compress button is present (varies by prior state).
     event.target.closest('td')
@@ -2005,6 +2054,7 @@ const handleBulkButtonClick = async (event, process, mediaIDs, currentPage) => {
       path: process,
     });
     _telemetry_js__WEBPACK_IMPORTED_MODULE_2__["default"].track('bulk_started', { source: 'library', mode: process });
+    _logger_js__WEBPACK_IMPORTED_MODULE_3__["default"].log('INFO', 'bulk_started', 'bulk started', { source: 'library', mode: String(process || '') });
   } else {
     _helpers_js__WEBPACK_IMPORTED_MODULE_0__.cachedMediaData.bulkTiming.resume();
   }
@@ -2016,6 +2066,7 @@ const handleBulkButtonClick = async (event, process, mediaIDs, currentPage) => {
       if (finalResponse.mediaIDs.length === 0 && finalResponse.page >= totalPages) {
         _helpers_js__WEBPACK_IMPORTED_MODULE_0__.cachedMediaData.bulkTiming?.logSummary?.();
         _telemetry_js__WEBPACK_IMPORTED_MODULE_2__["default"].track('bulk_completed', { source: 'library', mode: process });
+        _logger_js__WEBPACK_IMPORTED_MODULE_3__["default"].log('INFO', 'bulk_completed', 'bulk completed', { source: 'library', mode: String(process || '') });
         _helpers_js__WEBPACK_IMPORTED_MODULE_0__.logMessage(__('All images have been processed!', 'squeeze'), { isEnd: true });
         _helpers_js__WEBPACK_IMPORTED_MODULE_0__.showPopupMessage( {
           title: __('Squeezing complete', 'squeeze'),
@@ -2028,6 +2079,7 @@ const handleBulkButtonClick = async (event, process, mediaIDs, currentPage) => {
     }
   } catch (error) {
     console.error(error);
+    _logger_js__WEBPACK_IMPORTED_MODULE_3__["default"].log('ERROR', 'bulk', error, { source: 'library', mode: String(process || '') });
     _helpers_js__WEBPACK_IMPORTED_MODULE_0__.cachedMediaData.bulkTiming?.logSummary?.();
     _helpers_js__WEBPACK_IMPORTED_MODULE_0__.restoreBulkButtons();
     window.onbeforeunload = null;
@@ -2167,7 +2219,62 @@ const handleUpdateChart = (uncompressedImagesCount) => {
   _helpers_js__WEBPACK_IMPORTED_MODULE_0__.updateBulkSavingsDisplay();
 };
 
+// Refresh well inside the shortest WordPress nonce window (12 hours).
+const NONCE_REFRESH_MS = 60 * 60 * 1000;
+
+const haltBulkForNonce = async (data, currentPage, error) => {
+  const reason = (0,_readable_message_js__WEBPACK_IMPORTED_MODULE_4__.toReadableMessage)(error, __('Could not refresh the security token.', 'squeeze'));
+  const message = `${reason} ${__('Reload the page, then run the bulk again. Already squeezed images are skipped when you use Squeeze new images.', 'squeeze')}`;
+
+  await _helpers_js__WEBPACK_IMPORTED_MODULE_0__.logMessage(message, { iconId: 'ban-sign-icon', isWarning: true });
+
+  const dialog = document.createElement('dialog');
+  if (typeof dialog.showModal === 'function') {
+    _helpers_js__WEBPACK_IMPORTED_MODULE_0__.showPopupMessage({
+      title: __('Bulk stopped', 'squeeze'),
+      message,
+      type: 'error',
+    });
+  }
+
+  window.onbeforeunload = null;
+  _helpers_js__WEBPACK_IMPORTED_MODULE_0__.cachedMediaData.bulkTiming?.pause?.();
+  _helpers_js__WEBPACK_IMPORTED_MODULE_0__.cachedMediaData.bulkTiming?.logSummary?.();
+
+  if (_helpers_js__WEBPACK_IMPORTED_MODULE_0__.elements.bulkBtn) {
+    _helpers_js__WEBPACK_IMPORTED_MODULE_0__.restoreBulkButtons();
+  }
+
+  return {
+    success: false,
+    data: message,
+    mediaIDs: Array.isArray(data) ? data : [],
+    page: currentPage,
+    nonceExpired: true,
+  };
+};
+
+/**
+ * Keep the bulk token alive. Returns a stop result when the refresh is refused,
+ * otherwise null and the loop continues.
+ */
+const refreshNonceIfDue = async (data, currentPage) => {
+  const refreshedAt = _helpers_js__WEBPACK_IMPORTED_MODULE_0__.cachedMediaData.nonceRefreshedAt || 0;
+  if (Date.now() - refreshedAt < NONCE_REFRESH_MS) return null;
+  if (typeof Squeeze?.refreshNonce !== 'function') return null;
+
+  try {
+    await Squeeze.refreshNonce();
+    _helpers_js__WEBPACK_IMPORTED_MODULE_0__.cachedMediaData.nonceRefreshedAt = Date.now();
+    return null;
+  } catch (error) {
+    return haltBulkForNonce(data, currentPage, error);
+  }
+};
+
 const handleRecursiveUpload = async (path, data, currentPage, isUpdateChart = false) => {
+  const nonceStop = await refreshNonceIfDue(data, currentPage);
+  if (nonceStop) return nonceStop;
 
   if (!Array.isArray(data)) return { success: false, data: 'No data provided!', mediaIDs: [] }; // when bulk directory path has no images
 
@@ -2262,7 +2369,7 @@ const handleRecursiveUpload = async (path, data, currentPage, isUpdateChart = fa
   } catch (error) {
     clearTimeout(stillWorkingTimeoutId);
     console.error(error);
-    const errorMessage = error?.message ?? String(error);
+    const errorMessage = (0,_readable_message_js__WEBPACK_IMPORTED_MODULE_4__.toReadableMessage)(error);
 
     await _helpers_js__WEBPACK_IMPORTED_MODULE_0__.logMessage(errorMessage, { mediaLogWrapper, iconId: 'ban-sign-icon', isWarning: true });
     await _helpers_js__WEBPACK_IMPORTED_MODULE_0__.logMessage(__('Skipped — continuing with next image.', 'squeeze'), {
@@ -2306,17 +2413,17 @@ const handleCompressBeforeUpload = (up, pluploadFile, compressOptions) => {
   //*
   if (!_helpers_js__WEBPACK_IMPORTED_MODULE_0__.isSqueezeAvailable()) return true;
 
-  (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_3__.ensureUploadTiming)();
+  (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_5__.ensureUploadTiming)();
   // Mark (or clear) client-precompressed flags on this async-upload request.
   _helpers_js__WEBPACK_IMPORTED_MODULE_0__.syncClientCompressedMultipartParams(up, pluploadFile);
 
   // Already compressed (or excluded/failed): upload now — unless after-upload AJAX is still running.
   if (_helpers_js__WEBPACK_IMPORTED_MODULE_0__.isFileAlreadyProcessed(pluploadFile)) {
-    if ((0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_3__.shouldDeferNextUpload)()) {
+    if ((0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_5__.shouldDeferNextUpload)()) {
       window.onbeforeunload = handleOnLeave;
-      return (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_3__.deferAlreadyReadyUpload)(up, pluploadFile);
+      return (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_5__.deferAlreadyReadyUpload)(up, pluploadFile);
     }
-    (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_3__.noteUploadStarted)(pluploadFile);
+    (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_5__.noteUploadStarted)(pluploadFile);
     return true;
   }
   if (!_helpers_js__WEBPACK_IMPORTED_MODULE_0__.isImageFile(pluploadFile) && !/\.hei[cf]$/i.test(pluploadFile?.name || '')) return true;
@@ -2390,10 +2497,10 @@ async function processCompression(up, pluploadFile, file, compressOptions) {
     ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - compressStarted
   );
 
-  const ok = await (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_3__.applyUploadCompressionResult)(up, pluploadFile, workingFile, base64Obj, compressOptions, {
+  const ok = await (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_5__.applyUploadCompressionResult)(up, pluploadFile, workingFile, base64Obj, compressOptions, {
     restart: false,
   });
-  (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_3__.recordUploadCompressMs)(compressMs, { skipped: !ok });
+  (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_5__.recordUploadCompressMs)(compressMs, { skipped: !ok });
 
   if (!ok) {
     console.warn('Compression skipped or failed for:', file.name);
@@ -2412,7 +2519,7 @@ const handleMultiFileFormUpload = (compressOptions) => {
 
   const SqueezeUploader = uploader;
 
-  (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_3__.bindUploadHooks)(SqueezeUploader, compressOptions);
+  (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_5__.bindUploadHooks)(SqueezeUploader, compressOptions);
 
   SqueezeUploader.bind('BeforeUpload', function (up, pluploadFile) {
     //console.log('BeforeUpload', up, pluploadFile.name, pluploadFile);
@@ -2470,7 +2577,7 @@ const handleCompressAfterUpload = async (file, compressOptions, response = null)
     return; // Skip compression for this attachment
   }
 
-  (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_3__.incrementAfterUploadPending)();
+  (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_5__.incrementAfterUploadPending)();
   window.onbeforeunload = handleOnLeave;
   
   // set 'uploading' param to true, to pause the uploading process
@@ -2498,7 +2605,7 @@ const handleCompressAfterUpload = async (file, compressOptions, response = null)
       ? performance.now()
       : Date.now();
     const compressData = await Squeeze.handleCompress(attachment);
-    (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_3__.recordUploadCompressMs)(Math.round(
+    (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_5__.recordUploadCompressMs)(Math.round(
       ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - compressStarted
     ));
     if (attachment && typeof attachment.set === 'function') {
@@ -2544,7 +2651,7 @@ const handleCompressAfterUpload = async (file, compressOptions, response = null)
       attachment.set('uploading', false);
     }
     window.onbeforeunload = null;
-    (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_3__.decrementAfterUploadPending)();
+    (0,_upload_parallel_js__WEBPACK_IMPORTED_MODULE_5__.decrementAfterUploadPending)();
   }
 }
 
@@ -2631,6 +2738,11 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   "waitForItemLoad": () => (/* binding */ waitForItemLoad),
 /* harmony export */   "waitMessage": () => (/* binding */ waitMessage)
 /* harmony export */ });
+/* harmony import */ var _readable_message_js__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./readable-message.js */ "./assets/js/readable-message.js");
+/* harmony import */ var _logger_js__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./logger.js */ "./assets/js/logger.js");
+
+
+
 
 
 const { __, sprintf } = wp.i18n; // Import __() from wp.i18n
@@ -2707,6 +2819,8 @@ const cachedMediaData = {
   runImageCount: 0,
   siteSavedDelta: 0,
   siteImageDelta: 0,
+  // When the current squeeze-nonce was issued (page load, then each refresh).
+  nonceRefreshedAt: Date.now(),
 }
 
 const loadTemplate = async (templatePath, data) => {
@@ -2782,6 +2896,25 @@ const logMessage = async (msg, options = {}) => {
   let { title = '', iconId = 'check-mark-circle-icon' } = options;
 
   if (!elements.bulkLogInput) return;
+
+  // Safety net: never render "[object Object]" in the log, whatever the caller passed.
+  if ((msg !== undefined && msg !== null && typeof msg !== 'string') || msg === '[object Object]') {
+    msg = (0,_readable_message_js__WEBPACK_IMPORTED_MODULE_0__.toReadableMessage)(msg);
+  }
+
+  // Mirror the bulk/directory/restore UI log into the activity log file.
+  try {
+    _logger_js__WEBPACK_IMPORTED_MODULE_1__["default"].log(isWarning ? 'WARN' : 'INFO', 'ui_message', msg, {
+      title: typeof title === 'string' ? title : '',
+      is_start: !!isStart,
+      is_pause: !!isPause,
+      is_end: !!isEnd,
+      is_success: !!isSuccess,
+      is_warning: !!isWarning,
+    });
+  } catch (e) {
+    // Logging must never break the UI log.
+  }
 
   if (isStart || isPause || isEnd) {
     iconId = isPause ? 'pause-button-icon' : ( isEnd ? 'check-mark-circle-icon' : 'image-file-icon' );
@@ -3944,7 +4077,7 @@ function updateAttachmentUI(attachment, uploadData) {
 
   tempDiv.innerHTML = compatItem;
   if (tempDiv.querySelector('.compat-field-squeeze_is_compressed .field')) {
-    tempDiv.querySelector('.compat-field-squeeze_is_compressed .field').innerHTML = uploadData?.data?.message;
+    tempDiv.querySelector('.compat-field-squeeze_is_compressed .field').innerHTML = (0,_readable_message_js__WEBPACK_IMPORTED_MODULE_0__.toReadableMessage)(uploadData?.data?.message ?? uploadData?.data);
   }
   compat.item = tempDiv.innerHTML;
 
@@ -3954,7 +4087,7 @@ function updateAttachmentUI(attachment, uploadData) {
 function updateAttachmentUIFailed(mediaItem, message) {
   if (!mediaItem) return;
 
-  mediaItem.innerHTML += message;
+  mediaItem.innerHTML += (0,_readable_message_js__WEBPACK_IMPORTED_MODULE_0__.toReadableMessage)(message);
   mediaItem.querySelector('.progress')?.remove();
 }
 
@@ -4301,6 +4434,441 @@ function initInstantImagesUploadCompat(compressOptions) {
 		iiLog("window.fetch hook installed for instant-images/download.");
 	}
 }
+
+
+/***/ }),
+
+/***/ "./assets/js/logger.js":
+/*!*****************************!*\
+  !*** ./assets/js/logger.js ***!
+  \*****************************/
+/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
+
+"use strict";
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   "default": () => (__WEBPACK_DEFAULT_EXPORT__),
+/* harmony export */   "flush": () => (/* binding */ flush),
+/* harmony export */   "init": () => (/* binding */ init),
+/* harmony export */   "isEnabled": () => (/* binding */ isEnabled),
+/* harmony export */   "log": () => (/* binding */ log)
+/* harmony export */ });
+/* harmony import */ var _readable_message_js__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./readable-message.js */ "./assets/js/readable-message.js");
+/**
+ * Local activity log client.
+ * Queues events and POSTs batches to admin-ajax (squeeze_log_events).
+ *
+ * State lives on window so script.bundle + admin.bundle share one queue when both load.
+ */
+
+
+
+const FLUSH_MS = 2000;
+const MAX_QUEUE = 20;
+const MAX_MSG_LEN = 2000;
+const MAX_CTX_STRING = 512;
+const STATE_KEY = '__squeezeLoggerState';
+
+/** @type {Set<string>} */
+const ALLOWED_LEVELS = new Set(['INFO', 'WARN', 'ERROR']);
+
+/** @type {Set<string>} */
+const ALLOWED_EVENTS = new Set([
+	'session_start',
+	'bulk',
+	'bulk_started',
+	'bulk_completed',
+	'bulk_action',
+	'directory',
+	'recovery',
+	'single_squeeze',
+	'single_restore',
+	'ui_message',
+	'upload',
+	'restore',
+	'compress',
+	'upload_squeeze',
+	'form_compress',
+	'js_error',
+	'update',
+	'restore_attachment',
+	'restore_path',
+	'mark_client_compressed',
+	'webp_delivery',
+	'error',
+]);
+
+/**
+ * @returns {{
+ *   queue: Array<object>,
+ *   flushTimer: ReturnType<typeof setTimeout>|null,
+ *   started: boolean,
+ *   sessionLogged: boolean,
+ * }}
+ */
+function getState() {
+	if (typeof window === 'undefined') {
+		if (!getState._node) {
+			getState._node = {
+				queue: [],
+				flushTimer: null,
+				started: false,
+				sessionLogged: false,
+			};
+		}
+		return getState._node;
+	}
+	if (!window[STATE_KEY]) {
+		window[STATE_KEY] = {
+			queue: [],
+			flushTimer: null,
+			started: false,
+			sessionLogged: false,
+		};
+	}
+	return window[STATE_KEY];
+}
+
+/**
+ * @returns {Record<string, unknown>}
+ */
+function readOptions() {
+	try {
+		if (typeof squeezeOptions === 'undefined' || !squeezeOptions) {
+			return {};
+		}
+		const raw = squeezeOptions.options;
+		if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+			return raw;
+		}
+		if (typeof raw === 'string' && raw) {
+			const parsed = JSON.parse(raw);
+			return parsed && typeof parsed === 'object' ? parsed : {};
+		}
+	} catch (e) {
+		// Ignore parse errors — treat as disabled.
+	}
+	return {};
+}
+
+/**
+ * @returns {{ ajaxUrl: string, nonce: string }}
+ */
+function readConfig() {
+	const empty = { ajaxUrl: '', nonce: '' };
+	if (typeof squeezeOptions === 'undefined' || !squeezeOptions) {
+		return empty;
+	}
+	return {
+		ajaxUrl: typeof squeezeOptions.ajaxUrl === 'string' ? squeezeOptions.ajaxUrl : '',
+		nonce: typeof squeezeOptions.nonce === 'string' ? squeezeOptions.nonce : '',
+	};
+}
+
+/**
+ * Activity logging is on by default; off when the option is explicitly falsy.
+ * @returns {boolean}
+ */
+function isEnabled() {
+	const opts = readOptions();
+	if (!Object.prototype.hasOwnProperty.call(opts, 'logging_enabled')) {
+		return true;
+	}
+	const v = opts.logging_enabled;
+	return v !== false && v !== 0 && v !== '0' && v !== '' && v != null;
+}
+
+/**
+ * @param {unknown} value
+ * @returns {string}
+ */
+function toPlainText(value) {
+	let text = (0,_readable_message_js__WEBPACK_IMPORTED_MODULE_0__.toReadableMessage)(value, '');
+	if (!text) {
+		return '';
+	}
+	text = String(text)
+		.replace(/<[^>]*>/g, ' ')
+		.replace(/[\r\n\t]+/g, ' ')
+		.replace(/\s+/g, ' ')
+		.trim();
+	if (text.length > MAX_MSG_LEN) {
+		text = text.slice(0, MAX_MSG_LEN);
+	}
+	return text;
+}
+
+/**
+ * @param {unknown} ctx
+ * @returns {Record<string, string|number|boolean>}
+ */
+function sanitizeCtx(ctx) {
+	/** @type {Record<string, string|number|boolean>} */
+	const out = {};
+	if (!ctx || typeof ctx !== 'object' || Array.isArray(ctx)) {
+		return out;
+	}
+	for (const [key, value] of Object.entries(ctx)) {
+		if (!/^[a-z][a-z0-9_]{0,31}$/.test(key)) {
+			continue;
+		}
+		if (typeof value === 'boolean') {
+			out[key] = value;
+			continue;
+		}
+		if (typeof value === 'number' && Number.isFinite(value)) {
+			out[key] = value;
+			continue;
+		}
+		if (typeof value === 'string') {
+			out[key] = value.length > MAX_CTX_STRING ? value.slice(0, MAX_CTX_STRING) : value;
+		}
+	}
+	return out;
+}
+
+function scheduleFlush() {
+	const state = getState();
+	if (state.flushTimer != null) {
+		return;
+	}
+	state.flushTimer = setTimeout(() => {
+		state.flushTimer = null;
+		flush();
+	}, FLUSH_MS);
+}
+
+function maybeLogSessionStart() {
+	const state = getState();
+	if (state.sessionLogged) {
+		return;
+	}
+	state.sessionLogged = true;
+
+	/** @type {Record<string, string|number|boolean>} */
+	const ctx = {};
+	try {
+		if (typeof navigator !== 'undefined') {
+			if (typeof navigator.userAgent === 'string') {
+				ctx.ua = navigator.userAgent.slice(0, MAX_CTX_STRING);
+			}
+			if (typeof navigator.deviceMemory === 'number') {
+				ctx.device_memory = navigator.deviceMemory;
+			}
+			if (typeof navigator.hardwareConcurrency === 'number') {
+				ctx.hardware_concurrency = navigator.hardwareConcurrency;
+			}
+		}
+	} catch (e) {
+		// Ignore navigator access failures.
+	}
+
+	// Push directly so we don't recurse through log() → maybeLogSessionStart().
+	state.queue.push({
+		level: 'INFO',
+		event: 'session_start',
+		msg: 'session start',
+		ctx,
+	});
+}
+
+/**
+ * Queue one activity-log entry. Never throws.
+ *
+ * @param {string} level  INFO|WARN|ERROR
+ * @param {string} event  Allow-listed event slug
+ * @param {unknown} [msg]
+ * @param {Record<string, unknown>} [ctx]
+ */
+function log(level, event, msg, ctx) {
+	try {
+		if (!isEnabled()) {
+			return;
+		}
+
+		const cfg = readConfig();
+		if (!cfg.ajaxUrl || !cfg.nonce) {
+			return;
+		}
+
+		const lvl = String(level || 'INFO').toUpperCase();
+		if (!ALLOWED_LEVELS.has(lvl)) {
+			return;
+		}
+
+		const ev = typeof event === 'string' ? event.replace(/[^a-z0-9_]/gi, '').toLowerCase() : '';
+		if (!ev || !ALLOWED_EVENTS.has(ev)) {
+			return;
+		}
+
+		maybeLogSessionStart();
+
+		const state = getState();
+		state.queue.push({
+			level: lvl,
+			event: ev,
+			msg: toPlainText(msg),
+			ctx: sanitizeCtx(ctx),
+		});
+
+		if (state.queue.length >= MAX_QUEUE) {
+			flush();
+		} else {
+			scheduleFlush();
+		}
+	} catch (e) {
+		// Logging must never break compression.
+	}
+}
+
+/**
+ * @param {Array<object>} batch
+ * @param {string} nonce
+ * @returns {URLSearchParams}
+ */
+function buildBody(batch, nonce) {
+	const body = new URLSearchParams();
+	body.append('action', 'squeeze_log_events');
+	body.append('_ajax_nonce', nonce);
+	body.append('events', JSON.stringify(batch));
+	return body;
+}
+
+/**
+ * Send queued events. Failed flushes are dropped silently.
+ */
+function flush() {
+	try {
+		const state = getState();
+		if (state.flushTimer != null) {
+			clearTimeout(state.flushTimer);
+			state.flushTimer = null;
+		}
+
+		if (!isEnabled() || state.queue.length === 0) {
+			return;
+		}
+
+		const cfg = readConfig();
+		if (!cfg.ajaxUrl || !cfg.nonce) {
+			state.queue = [];
+			return;
+		}
+
+		const batch = state.queue.splice(0, MAX_QUEUE);
+		const body = buildBody(batch, cfg.nonce);
+		const url = cfg.ajaxUrl;
+
+		// Prefer sendBeacon on hide/unload paths; URLSearchParams is form-urlencoded.
+		if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+			try {
+				if (navigator.sendBeacon(url, body)) {
+					return;
+				}
+			} catch (e) {
+				// Fall through to fetch.
+			}
+		}
+
+		if (typeof fetch === 'function') {
+			fetch(url, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+				body: body.toString(),
+				credentials: 'same-origin',
+				keepalive: true,
+			}).catch(() => {
+				// Drop silently — log must never break compression.
+			});
+		}
+	} catch (e) {
+		// Drop silently.
+	}
+}
+
+function onVisibilityChange() {
+	if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+		flush();
+	}
+}
+
+/**
+ * @param {string} [stack]
+ * @returns {boolean}
+ */
+function isSqueezeStack(stack) {
+	if (typeof stack !== 'string' || !stack) {
+		return false;
+	}
+	return /squeeze|worker\.js|assets_js_worker/i.test(stack);
+}
+
+function installGlobalErrorHooks() {
+	if (typeof window === 'undefined') {
+		return;
+	}
+
+	window.addEventListener('error', (event) => {
+		try {
+			const err = event?.error;
+			const stack = err?.stack || event?.filename || '';
+			if (!isSqueezeStack(stack) && !isSqueezeStack(event?.filename || '')) {
+				return;
+			}
+			log('ERROR', 'js_error', err || event?.message || 'window.onerror', {
+				source: 'onerror',
+			});
+		} catch (e) {
+			// Ignore.
+		}
+	});
+
+	window.addEventListener('unhandledrejection', (event) => {
+		try {
+			const reason = event?.reason;
+			const stack = reason?.stack || String(reason || '');
+			if (!isSqueezeStack(stack)) {
+				return;
+			}
+			log('ERROR', 'js_error', reason || 'unhandledrejection', {
+				source: 'unhandledrejection',
+			});
+		} catch (e) {
+			// Ignore.
+		}
+	});
+}
+
+/**
+ * Start flush listeners. Safe to call more than once.
+ */
+function init() {
+	const state = getState();
+	if (state.started) {
+		return;
+	}
+	state.started = true;
+
+	if (typeof window !== 'undefined') {
+		document.addEventListener('visibilitychange', onVisibilityChange);
+		window.addEventListener('pagehide', flush);
+		installGlobalErrorHooks();
+	}
+}
+
+const SqueezeLogger = {
+	log,
+	flush,
+	init,
+	isEnabled,
+};
+
+if (typeof window !== 'undefined') {
+	window.SqueezeLogger = SqueezeLogger;
+	init();
+}
+
+/* harmony default export */ const __WEBPACK_DEFAULT_EXPORT__ = (SqueezeLogger);
 
 
 /***/ }),
@@ -4715,6 +5283,110 @@ function getMemorySettings(
 
 /***/ }),
 
+/***/ "./assets/js/readable-message.js":
+/*!***************************************!*\
+  !*** ./assets/js/readable-message.js ***!
+  \***************************************/
+/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
+
+"use strict";
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   "default": () => (__WEBPACK_DEFAULT_EXPORT__),
+/* harmony export */   "toReadableMessage": () => (/* binding */ toReadableMessage)
+/* harmony export */ });
+
+
+const { __, sprintf } = wp.i18n;
+
+const UNKNOWN_ERROR = () => __('An unknown error occurred. Check the browser console for details.', 'squeeze');
+
+// jQuery rejects `await jQuery.ajax()` with a jqXHR object (no `.message`) on HTTP/network failures.
+const isHttpFailure = (value) => typeof value.status === 'number'
+  && ('readyState' in value || 'statusText' in value || 'responseText' in value);
+
+const describeHttpFailure = (xhr) => {
+  const { status } = xhr;
+  const statusText = typeof xhr.statusText === 'string' ? xhr.statusText : '';
+
+  if (status === 0) {
+    if (statusText === 'timeout') return __('The request timed out. The server took too long to respond.', 'squeeze');
+    if (statusText === 'abort') return __('The request was cancelled.', 'squeeze');
+    return __('No response from the server (network error, blocked request, or dropped connection).', 'squeeze');
+  }
+  if (status === 403) {
+    return __('Request refused (HTTP 403). Your session or security token may have expired, or a firewall blocked the request. Reload the page and try again.', 'squeeze');
+  }
+  if (status === 413) {
+    return __('The request is too large for the server to accept (HTTP 413). Ask your host to raise post_max_size and, for nginx, client_max_body_size.', 'squeeze');
+  }
+  if (status === 429) {
+    return __('Too many requests (HTTP 429). The server is rate limiting this site. Wait a moment, then try again.', 'squeeze');
+  }
+  if (status === 502 || status === 503 || status === 504 || status === 508) {
+    return sprintf(
+      /* translators: %d: HTTP status code */
+      __('The server is temporarily unavailable or overloaded (HTTP %d). Wait a moment, then try again.', 'squeeze'),
+      status
+    );
+  }
+  return sprintf(
+    /* translators: 1: HTTP status code, 2: HTTP status text */
+    __('Request failed (HTTP %1$d %2$s).', 'squeeze'),
+    status,
+    statusText
+  ).trim();
+};
+
+/**
+ * Turn anything thrown, rejected or returned by an AJAX call into text safe to show in the UI,
+ * so users never see "[object Object]". Use only where the message is displayed.
+ *
+ * @param {*} value     string, Error, jqXHR, `{ success, data }` envelope, array, object...
+ * @param {string} fallback  returned when nothing readable can be extracted
+ * @returns {string}
+ */
+const toReadableMessage = (value, fallback = UNKNOWN_ERROR()) => {
+  if (value === undefined || value === null) return fallback;
+
+  if (typeof value === 'string') {
+    const text = value.trim();
+    return text === '' || text === '[object Object]' ? fallback : value;
+  }
+  if (typeof value !== 'object') return String(value);
+
+  if (typeof value.message === 'string' && value.message.trim() !== '') return value.message;
+
+  if (isHttpFailure(value)) {
+    const body = value.responseJSON;
+    const fromBody = body && typeof body === 'object' ? toReadableMessage(body.data ?? body.message, '') : '';
+    return fromBody || describeHttpFailure(value);
+  }
+
+  if (Array.isArray(value)) {
+    const parts = value.map((item) => toReadableMessage(item, '')).filter(Boolean);
+    return parts.length ? parts.join('; ') : fallback;
+  }
+
+  // WordPress `{ success, data }` envelope (data may be a string, or an object with `message`).
+  if ('data' in value) {
+    const inner = toReadableMessage(value.data, '');
+    if (inner) return inner;
+  }
+
+  try {
+    const json = JSON.stringify(value);
+    return json && json !== '{}' ? json : fallback;
+  } catch (e) {
+    return fallback;
+  }
+};
+
+/* harmony default export */ const __WEBPACK_DEFAULT_EXPORT__ = (toReadableMessage);
+
+
+/***/ }),
+
 /***/ "./assets/js/set-public-path.js":
 /*!**************************************!*\
   !*** ./assets/js/set-public-path.js ***!
@@ -4752,9 +5424,13 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */ });
 /* harmony import */ var _helpers_js__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./helpers.js */ "./assets/js/helpers.js");
 /* harmony import */ var browser_image_compression__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! browser-image-compression */ "./node_modules/browser-image-compression/dist/browser-image-compression.mjs");
-/* harmony import */ var _jsquash_webp__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(/*! @jsquash/webp */ "./node_modules/@jsquash/webp/encode.js");
+/* harmony import */ var _jsquash_webp__WEBPACK_IMPORTED_MODULE_6__ = __webpack_require__(/*! @jsquash/webp */ "./node_modules/@jsquash/webp/encode.js");
 /* harmony import */ var _memory_js__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ./memory.js */ "./assets/js/memory.js");
 /* harmony import */ var _worker_pool_js__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ./worker-pool.js */ "./assets/js/worker-pool.js");
+/* harmony import */ var _logger_js__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(/*! ./logger.js */ "./assets/js/logger.js");
+/* harmony import */ var _readable_message_js__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(/*! ./readable-message.js */ "./assets/js/readable-message.js");
+
+
 
 
 
@@ -4923,6 +5599,11 @@ class SQUEEZE {
           const heicWebp = await this.compressHeicDirectWebp(heicFile, compressOptions);
           const hasSizes = sizes && typeof sizes === 'object' && Object.keys(sizes).length > 0;
           if (!hasSizes) {
+            _logger_js__WEBPACK_IMPORTED_MODULE_4__["default"].log('INFO', 'compress', 'compressed', {
+              filename: String(filename || name || ''),
+              attachment_id: Number(attachmentID) || 0,
+              format: 'webp',
+            });
             return heicWebp;
           }
           attachmentData.base64Compressed = heicWebp.base64;
@@ -5015,12 +5696,22 @@ class SQUEEZE {
         if (settled) return;
         settled = true;
         const message = (0,_memory_js__WEBPACK_IMPORTED_MODULE_2__.isWasmOomError)(err) ? (0,_memory_js__WEBPACK_IMPORTED_MODULE_2__.formatOomMessage)(err, __) : (err?.message || err);
+        _logger_js__WEBPACK_IMPORTED_MODULE_4__["default"].log('ERROR', 'compress', message, {
+          filename: String(filename || name || ''),
+          attachment_id: Number(attachmentID) || 0,
+          format: String(format || ''),
+        });
         reject(message);
       };
 
       const succeed = (data) => {
         if (settled) return;
         settled = true;
+        _logger_js__WEBPACK_IMPORTED_MODULE_4__["default"].log('INFO', 'compress', 'compressed', {
+          filename: String(filename || name || ''),
+          attachment_id: Number(attachmentID) || 0,
+          format: String(format || ''),
+        });
         resolve(data);
       };
 
@@ -5166,6 +5857,20 @@ class SQUEEZE {
 
     //console.log('squeeze_update_attachment', JSON.stringify(data, null, 2));
 
+    const logCtx = {
+      filename: String(uploadFilename || filename || ''),
+      attachment_id: Number(attachmentID) || 0,
+      format: String(format || ''),
+    };
+    if (typeof originalSize === 'number' && Number.isFinite(originalSize) && originalSize > 0) {
+      logCtx.original_bytes = originalSize;
+    }
+    if (typeof base64?.base64 === 'string') {
+      const comma = base64.base64.indexOf(',');
+      const b64 = comma >= 0 ? base64.base64.slice(comma + 1) : base64.base64;
+      logCtx.squeezed_bytes = Math.floor(b64.length * 0.75);
+    }
+
     try {
       const uploadResponse = await jQuery.ajax({
       url: this.ajaxUrl, // + '111',
@@ -5185,6 +5890,12 @@ class SQUEEZE {
 
       //console.log('uploadResponse', JSON.stringify(uploadResponse, null, 2));
 
+      if (uploadResponse?.success === false) {
+        _logger_js__WEBPACK_IMPORTED_MODULE_4__["default"].log('ERROR', 'upload', uploadResponse?.data?.message ?? uploadResponse?.data ?? 'upload failed', logCtx);
+      } else {
+        _logger_js__WEBPACK_IMPORTED_MODULE_4__["default"].log('INFO', 'upload', 'upload ok', logCtx);
+      }
+
       return uploadResponse;
       
     } catch (error) {
@@ -5192,6 +5903,7 @@ class SQUEEZE {
       // Extract a human-readable message so callers never receive [object Object].
       let errorMessage;
       if (error && typeof error === 'object' && typeof error.status === 'number') {
+        logCtx.http_status = error.status;
         if (error.status === 413) {
           errorMessage = __('The compressed image payload is too large for the server to accept (HTTP 413). Please ask your host to raise the post_max_size PHP setting and, for nginx, the client_max_body_size directive.', 'squeeze');
         } else {
@@ -5205,6 +5917,8 @@ class SQUEEZE {
       } else {
         errorMessage = error?.message ?? String(error);
       }
+
+      _logger_js__WEBPACK_IMPORTED_MODULE_4__["default"].log('ERROR', 'upload', errorMessage, logCtx);
 
       return {
       'mediaIDs': mediaIDs,
@@ -5357,14 +6071,56 @@ class SQUEEZE {
       attachmentID: attachmentID,
     };
 
+    const logCtx = { attachment_id: Number(attachmentID) || 0 };
+
+    try {
+      const response = await jQuery.ajax({
+        url: this.ajaxUrl,
+        type: 'POST',
+        data: data,
+      });
+
+      if (response?.success === false) {
+        _logger_js__WEBPACK_IMPORTED_MODULE_4__["default"].log('ERROR', 'restore', response?.data?.message ?? response?.data ?? 'restore failed', logCtx);
+      } else {
+        _logger_js__WEBPACK_IMPORTED_MODULE_4__["default"].log('INFO', 'restore', 'restore ok', logCtx);
+      }
+
+      return response;
+    } catch (error) {
+      if (error && typeof error === 'object' && typeof error.status === 'number') {
+        logCtx.http_status = error.status;
+      }
+      _logger_js__WEBPACK_IMPORTED_MODULE_4__["default"].log('ERROR', 'restore', error, logCtx);
+      throw error;
+    }
+  };
+
+  /**
+   * Replace the page-load token. The bulk loop calls this about once an hour.
+   * Updates this instance and squeezeOptions, which the activity log reads.
+   */
+  refreshNonce = async () => {
     const response = await jQuery.ajax({
       url: this.ajaxUrl,
       type: 'POST',
-      data: data,
+      data: {
+        action: 'squeeze_refresh_nonce',
+        _ajax_nonce: this.nonce,
+      },
     });
 
-    return response;
-  };
+    const nonce = response?.data?.nonce;
+    if (!response?.success || typeof nonce !== 'string' || nonce === '') {
+      throw new Error((0,_readable_message_js__WEBPACK_IMPORTED_MODULE_5__.toReadableMessage)(response, __('Could not refresh the security token.', 'squeeze')));
+    }
+
+    this.nonce = nonce;
+    if (typeof squeezeOptions !== 'undefined' && squeezeOptions) {
+      squeezeOptions.nonce = nonce;
+    }
+    return nonce;
+  }
 
   // Get list of attachments by path
   getAttachmentsByPath = async (path) => {
@@ -5505,7 +6261,7 @@ class SQUEEZE {
     }
 
     const webpOpts = webpEncodeOptionsFromSqueeze(compressOptions);
-    const webpBuffer = await (0,_jsquash_webp__WEBPACK_IMPORTED_MODULE_4__["default"])(decoded.imageData, webpOpts);
+    const webpBuffer = await (0,_jsquash_webp__WEBPACK_IMPORTED_MODULE_6__["default"])(decoded.imageData, webpOpts);
     if (!webpBuffer || webpBuffer.byteLength < 20) {
       throw new Error('HEIC→WebP encode produced an invalid buffer');
     }
@@ -5735,7 +6491,7 @@ class SQUEEZE {
 
     // encode -> returns ArrayBuffer (WASM libwebp)
     // opts example: { quality: 75, lossless: false, method: 4 }
-    const webpArrayBuffer = await (0,_jsquash_webp__WEBPACK_IMPORTED_MODULE_4__["default"])(imageData, opts);
+    const webpArrayBuffer = await (0,_jsquash_webp__WEBPACK_IMPORTED_MODULE_6__["default"])(imageData, opts);
 
     // Validate a little (size)
     if (!webpArrayBuffer || webpArrayBuffer.byteLength < 20) {
@@ -6115,12 +6871,14 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _helpers_js__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(/*! ./helpers.js */ "./assets/js/helpers.js");
 /* harmony import */ var _bulk_timing_js__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(/*! ./bulk-timing.js */ "./assets/js/bulk-timing.js");
 /* harmony import */ var _telemetry_js__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ./telemetry.js */ "./assets/js/telemetry.js");
+/* harmony import */ var _logger_js__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ./logger.js */ "./assets/js/logger.js");
 /**
  * Media Library upload helpers (sequential compress → upload):
  * - Timing summary for the batch
  * - Never start the next HTTP upload while after-upload AJAX is still running
  * - Apply pre-upload compress result onto the Plupload file (incl. huge → skip thumbs)
  */
+
 
 
 
@@ -6208,6 +6966,10 @@ function tryFinalizeUploadTiming() {
   const summary = timing.summary();
   timing.logSummary();
   _telemetry_js__WEBPACK_IMPORTED_MODULE_2__["default"].track('upload_squeeze', {
+    count: summary.images || 0,
+    heic: !!_helpers_js__WEBPACK_IMPORTED_MODULE_0__.cachedMediaData.uploadHadHeic,
+  });
+  _logger_js__WEBPACK_IMPORTED_MODULE_3__["default"].log('INFO', 'upload_squeeze', 'upload squeeze batch done', {
     count: summary.images || 0,
     heic: !!_helpers_js__WEBPACK_IMPORTED_MODULE_0__.cachedMediaData.uploadHadHeic,
   });
@@ -7378,10 +8140,14 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _helpers_js__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(/*! ./helpers.js */ "./assets/js/helpers.js");
 /* harmony import */ var _handlers_js__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(/*! ./handlers.js */ "./assets/js/handlers.js");
 /* harmony import */ var _telemetry_js__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(/*! ./telemetry.js */ "./assets/js/telemetry.js");
-/* harmony import */ var _voxel_upload_compat_js__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(/*! ./voxel-upload-compat.js */ "./assets/js/voxel-upload-compat.js");
-/* harmony import */ var _instant_images_upload_compat_js__WEBPACK_IMPORTED_MODULE_6__ = __webpack_require__(/*! ./instant-images-upload-compat.js */ "./assets/js/instant-images-upload-compat.js");
-/* harmony import */ var _cf7_upload_compat_js__WEBPACK_IMPORTED_MODULE_7__ = __webpack_require__(/*! ./cf7-upload-compat.js */ "./assets/js/cf7-upload-compat.js");
-/* harmony import */ var _gf_upload_compat_js__WEBPACK_IMPORTED_MODULE_8__ = __webpack_require__(/*! ./gf-upload-compat.js */ "./assets/js/gf-upload-compat.js");
+/* harmony import */ var _logger_js__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(/*! ./logger.js */ "./assets/js/logger.js");
+/* harmony import */ var _readable_message_js__WEBPACK_IMPORTED_MODULE_6__ = __webpack_require__(/*! ./readable-message.js */ "./assets/js/readable-message.js");
+/* harmony import */ var _voxel_upload_compat_js__WEBPACK_IMPORTED_MODULE_7__ = __webpack_require__(/*! ./voxel-upload-compat.js */ "./assets/js/voxel-upload-compat.js");
+/* harmony import */ var _instant_images_upload_compat_js__WEBPACK_IMPORTED_MODULE_8__ = __webpack_require__(/*! ./instant-images-upload-compat.js */ "./assets/js/instant-images-upload-compat.js");
+/* harmony import */ var _cf7_upload_compat_js__WEBPACK_IMPORTED_MODULE_9__ = __webpack_require__(/*! ./cf7-upload-compat.js */ "./assets/js/cf7-upload-compat.js");
+/* harmony import */ var _gf_upload_compat_js__WEBPACK_IMPORTED_MODULE_10__ = __webpack_require__(/*! ./gf-upload-compat.js */ "./assets/js/gf-upload-compat.js");
+
+
 
 
 
@@ -7401,9 +8167,9 @@ const { sprintf, __ } = wp.i18n; // Import __() from wp.i18n
 const compressOptions = JSON.parse(squeezeOptions.options);
 window.Squeeze = window.Squeeze || new _squeeze_js__WEBPACK_IMPORTED_MODULE_1__["default"](squeezeOptions); // make it globally accessible for other scripts
 
-(0,_voxel_upload_compat_js__WEBPACK_IMPORTED_MODULE_5__.initVoxelUploadCompat)(compressOptions);
-(0,_instant_images_upload_compat_js__WEBPACK_IMPORTED_MODULE_6__.initInstantImagesUploadCompat)(compressOptions);
-(0,_cf7_upload_compat_js__WEBPACK_IMPORTED_MODULE_7__.initCf7UploadCompat)(compressOptions);
+(0,_voxel_upload_compat_js__WEBPACK_IMPORTED_MODULE_7__.initVoxelUploadCompat)(compressOptions);
+(0,_instant_images_upload_compat_js__WEBPACK_IMPORTED_MODULE_8__.initInstantImagesUploadCompat)(compressOptions);
+(0,_cf7_upload_compat_js__WEBPACK_IMPORTED_MODULE_9__.initCf7UploadCompat)(compressOptions);
 
 
 document.addEventListener("click", (event) => {
@@ -7463,6 +8229,7 @@ _helpers_js__WEBPACK_IMPORTED_MODULE_2__.elements.bulkPathBtn?.addEventListener(
   event.target.disabled = false;
   if (!isResume) {
     _telemetry_js__WEBPACK_IMPORTED_MODULE_4__["default"].track('bulk_started', { source: 'path', mode: 'path' });
+    _logger_js__WEBPACK_IMPORTED_MODULE_5__["default"].log('INFO', 'bulk_started', 'bulk started', { source: 'path', mode: 'path' });
   }
 
   try {
@@ -7471,6 +8238,7 @@ _helpers_js__WEBPACK_IMPORTED_MODULE_2__.elements.bulkPathBtn?.addEventListener(
     if (finalResponse?.mediaIDs) {
       if (finalResponse.mediaIDs.length === 0) {
         _telemetry_js__WEBPACK_IMPORTED_MODULE_4__["default"].track('bulk_completed', { source: 'path', mode: 'path' });
+        _logger_js__WEBPACK_IMPORTED_MODULE_5__["default"].log('INFO', 'bulk_completed', 'bulk completed', { source: 'path', mode: 'path' });
         _helpers_js__WEBPACK_IMPORTED_MODULE_2__.logMessage(__('All images have been processed!', 'squeeze'), { isEnd: true });
         _helpers_js__WEBPACK_IMPORTED_MODULE_2__.showPopupMessage( {
           title: __('Squeezing complete', 'squeeze'),
@@ -7483,6 +8251,7 @@ _helpers_js__WEBPACK_IMPORTED_MODULE_2__.elements.bulkPathBtn?.addEventListener(
     }
   } catch (error) {
     console.error(error);
+    _logger_js__WEBPACK_IMPORTED_MODULE_5__["default"].log('ERROR', 'bulk', error, { source: 'path', mode: 'path' });
     _helpers_js__WEBPACK_IMPORTED_MODULE_2__.restoreBulkButtons();
     window.onbeforeunload = null;
     alert(__('An error has occured. Check the console for details.', 'squeeze'));
@@ -7558,6 +8327,7 @@ _helpers_js__WEBPACK_IMPORTED_MODULE_2__.elements.postsFilterForm?.addEventListe
 
     window.onbeforeunload = _handlers_js__WEBPACK_IMPORTED_MODULE_3__.handleOnLeave;
     _telemetry_js__WEBPACK_IMPORTED_MODULE_4__["default"].track('bulk_started', { source: 'list', mode: 'uncompressed' });
+    _logger_js__WEBPACK_IMPORTED_MODULE_5__["default"].log('INFO', 'bulk_started', 'bulk started', { source: 'list', mode: 'uncompressed' });
 
     uncompressedIDs.forEach((id) => {
       _helpers_js__WEBPACK_IMPORTED_MODULE_2__.elements.postsFilterForm.querySelectorAll(`#post-${id} .column-squeeze button`).forEach((btn) => {
@@ -7580,7 +8350,9 @@ _helpers_js__WEBPACK_IMPORTED_MODULE_2__.elements.postsFilterForm?.addEventListe
       if (finalResponse?.mediaIDs) {
         if (finalResponse.mediaIDs.length === 0) {
           _telemetry_js__WEBPACK_IMPORTED_MODULE_4__["default"].track('bulk_completed', { source: 'list', mode: 'uncompressed' });
+          _logger_js__WEBPACK_IMPORTED_MODULE_5__["default"].log('INFO', 'bulk_completed', 'bulk completed', { source: 'list', mode: 'uncompressed' });
           _telemetry_js__WEBPACK_IMPORTED_MODULE_4__["default"].flush();
+          _logger_js__WEBPACK_IMPORTED_MODULE_5__["default"].flush();
           window.onbeforeunload = null;
           _helpers_js__WEBPACK_IMPORTED_MODULE_2__.elements.postsFilterForm.dataset.action = 'squeeze_bulk_compressed';
           _helpers_js__WEBPACK_IMPORTED_MODULE_2__.elements.postsFilterForm.submit();
@@ -7588,6 +8360,7 @@ _helpers_js__WEBPACK_IMPORTED_MODULE_2__.elements.postsFilterForm?.addEventListe
       }
     } catch (error) {
       console.error(error);
+      _logger_js__WEBPACK_IMPORTED_MODULE_5__["default"].log('ERROR', 'bulk', error, { source: 'list', mode: 'uncompressed' });
       window.onbeforeunload = null;
       alert(__('An error has occured. Check the console for details.', 'squeeze'));
     }

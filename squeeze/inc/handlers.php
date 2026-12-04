@@ -13,6 +13,7 @@ class SqueezeHandlers extends SqueezeInit {
 		add_action('wp_ajax_squeeze_update_attachment', [$this, 'update_attachment']);
 		add_action('wp_ajax_squeeze_restore_attachment', [$this, 'restore_attachment']);
 		add_action('wp_ajax_squeeze_get_attachment', [$this, 'get_attachment']);
+		add_action('wp_ajax_squeeze_refresh_nonce', [$this, 'refresh_nonce']);
 		add_action('wp_ajax_squeeze_fetch_image', [$this, 'fetch_image']);
 		add_action('wp_ajax_squeeze_get_attachment_by_path', [$this, 'get_attachment_by_path']);
 		add_action('wp_ajax_squeeze_restore_path_backups', [$this, 'restore_path_backups']);
@@ -198,6 +199,20 @@ class SqueezeHandlers extends SqueezeInit {
 		if ( $base64_webp !== '' ) {
 			$webp_written = $this->maybe_write_full_sidecar_webp( $attach_id, $base64_webp );
 		}
+
+		$attached_file = get_attached_file( $attach_id );
+		$after_size    = ( $attached_file && file_exists( $attached_file ) ) ? (int) wp_filesize( $attached_file ) : 0;
+		Logger::log(
+			'INFO',
+			'mark_client_compressed',
+			'Squeezed on upload',
+			array(
+				'attachment_id' => $attach_id,
+				'original'      => $original_size,
+				'after'         => $after_size,
+				'webp_written'  => $webp_written ? 1 : 0,
+			)
+		);
 
 		wp_send_json_success(
 			array(
@@ -478,6 +493,19 @@ class SqueezeHandlers extends SqueezeInit {
 			if ($attach_id && $process !== 'path') {
 				update_post_meta($attach_id, 'squeeze_compression_failed', 'larger_than_original');
 			}
+			Logger::log(
+				'WARN',
+				'update',
+				'Compressed size greater than original',
+				array(
+					'attachment_id' => $attach_id,
+					'filename'      => $filename,
+					'format'        => $file_format,
+					'process'       => $process,
+					'original'      => (int) $sizes['original']['original_size'],
+					'compressed'    => (int) $sizes['original']['compressed_size'],
+				)
+			);
 			wp_send_json_error('❌ '.esc_html__('Compressed image size is greater than original size.', 'squeeze') . 
 			' ' . sprintf( __('Please try to change your <a href="%s" target="_blank">compression settings</a> by decreasing the quality or compression level.', 'squeeze'), self::$SETTINGS_URL . '#squeeze_' . $file_format ) );
 		}
@@ -501,6 +529,16 @@ class SqueezeHandlers extends SqueezeInit {
 			}
 
 			if (is_wp_error( $backup_original_image )) {
+				Logger::log(
+					'ERROR',
+					'update',
+					'Backup failed: ' . $backup_original_image->get_error_message(),
+					array(
+						'attachment_id' => $attach_id,
+						'filename'      => $filename,
+						'process'       => $process,
+					)
+				);
 				wp_send_json_error( $backup_original_image->get_error_message() );
 			}
 		}
@@ -509,6 +547,18 @@ class SqueezeHandlers extends SqueezeInit {
 		$upload_image = self::$SqueezeHelpers->upload_image($upload_path, $filename, $decoded);
 
 		if (is_wp_error( $upload_image )) {
+			Logger::log(
+				'ERROR',
+				'update',
+				'Upload failed: ' . $upload_image->get_error_message(),
+				array(
+					'attachment_id' => $attach_id,
+					'filename'      => $filename,
+					'process'       => $process,
+					'original'      => isset( $sizes['original']['original_size'] ) ? (int) $sizes['original']['original_size'] : 0,
+					'compressed'    => isset( $sizes['original']['compressed_size'] ) ? (int) $sizes['original']['compressed_size'] : 0,
+				)
+			);
 			wp_send_json_error( $upload_image->get_error_message() );
 		}
 
@@ -516,6 +566,16 @@ class SqueezeHandlers extends SqueezeInit {
 			$upload_webp = self::$SqueezeHelpers->upload_webp($upload_path, $base64_webp, $filename);
 
 			if (is_wp_error( $upload_webp )) {
+				Logger::log(
+					'ERROR',
+					'update',
+					'WebP upload failed: ' . $upload_webp->get_error_message(),
+					array(
+						'attachment_id' => $attach_id,
+						'filename'      => $filename,
+						'process'       => $process,
+					)
+				);
 				wp_send_json_error( $upload_webp->get_error_message() );
 			}
 
@@ -556,6 +616,16 @@ class SqueezeHandlers extends SqueezeInit {
 				if ( $attach_id ) {
 					update_post_meta( $attach_id, 'squeeze_compression_failed', 'thumb_upload_failed' );
 				}
+				Logger::log(
+					'ERROR',
+					'update',
+					'Thumb upload failed: ' . $sizes->get_error_message(),
+					array(
+						'attachment_id' => $attach_id,
+						'filename'      => $filename,
+						'format'        => $file_format,
+					)
+				);
 				wp_send_json_error( $sizes->get_error_message() );
 			}
 
@@ -611,6 +681,15 @@ class SqueezeHandlers extends SqueezeInit {
 				if ( $attach_id ) {
 					update_post_meta( $attach_id, 'squeeze_compression_failed', 'comparison_table_error' );
 				}
+				Logger::log(
+					'ERROR',
+					'update',
+					'Comparison table failed',
+					array(
+						'attachment_id' => $attach_id,
+						'filename'      => $filename,
+					)
+				);
 				wp_send_json_error( '❌ ' . esc_html__( 'Failed to build compression comparison.', 'squeeze' ) );
 			}
 
@@ -646,6 +725,21 @@ class SqueezeHandlers extends SqueezeInit {
 			 */
 			do_action( 'squeeze_after_update_attachment', $attach_id );
 			do_action( 'squeeze_successful_squeeze' );
+
+			Logger::log(
+				'INFO',
+				'update',
+				'Squeezed successfully',
+				array(
+					'attachment_id' => $attach_id,
+					'filename'      => $filename,
+					'format'        => $file_format,
+					'process'       => $process,
+					'original'      => (int) $size_totals['before'],
+					'compressed'    => (int) $size_totals['after'],
+					'saved'         => (int) $new_saved,
+				)
+			);
 
 			$response_data = array(
 				'message'           => $response_msg,
@@ -697,6 +791,21 @@ class SqueezeHandlers extends SqueezeInit {
 			}
 			do_action( 'squeeze_successful_squeeze' );
 			$size_totals = self::$SqueezeHelpers->sum_size_totals( $sizes );
+			$path_saved  = max( 0, $size_totals['before'] - $size_totals['after'] );
+			Logger::log(
+				'INFO',
+				'update',
+				'Squeezed successfully (path)',
+				array(
+					'attachment_id' => $attach_id,
+					'filename'      => $filename,
+					'format'        => $file_format,
+					'process'       => $process,
+					'original'      => (int) $size_totals['before'],
+					'compressed'    => (int) $size_totals['after'],
+					'saved'         => (int) $path_saved,
+				)
+			);
 			wp_send_json_success(
 				array(
 					'message' => '✅ ' . esc_html__( 'Squeezed successfully', 'squeeze' ),
@@ -706,7 +815,7 @@ class SqueezeHandlers extends SqueezeInit {
 							'compressed_size' => isset( $sizes['original']['compressed_size'] ) ? (int) $sizes['original']['compressed_size'] : 0,
 						),
 					),
-					'saved'   => max( 0, $size_totals['before'] - $size_totals['after'] ),
+					'saved'   => $path_saved,
 				)
 			);
 		}
@@ -739,18 +848,59 @@ class SqueezeHandlers extends SqueezeInit {
 			if (!is_wp_error($is_restore_attachment)) {
 				$attached_file = get_attached_file( $attach_id );
 				$filesize      = ( $attached_file && file_exists( $attached_file ) ) ? wp_filesize( $attached_file ) : 0;
+				Logger::log(
+					'INFO',
+					'restore_attachment',
+					'Restored successfully',
+					array(
+						'attachment_id' => $attach_id,
+						'filesize'      => (int) $filesize,
+					)
+				);
 				wp_send_json_success( array(
 					'message'               => '✅ ' . esc_html__( 'Restored successfully', 'squeeze' ),
 					'filesize'              => $filesize,
 					'filesizeHumanReadable' => size_format( $filesize ),
 				) );
 			} else {
+				Logger::log(
+					'ERROR',
+					'restore_attachment',
+					'Attachment not restored',
+					array(
+						'attachment_id' => $attach_id,
+						'error'         => $is_restore_attachment->get_error_message(),
+					)
+				);
 				wp_send_json_error('❌ '.esc_html__('Attachment not restored', 'squeeze'));
 			}
 
 		}
 
 		wp_die();
+	}
+
+	/**
+	 * Issue a fresh squeeze-nonce for a long bulk run.
+	 * The page-load token lasts 12–24 hours; the bulk loop calls this before it expires.
+	 */
+	public function refresh_nonce() {
+		check_ajax_referer( 'squeeze-nonce', '_ajax_nonce' );
+
+		if ( ! current_user_can( 'upload_files' ) ) {
+			wp_send_json_error( '❌ ' . esc_html__( 'You do not have permission to upload files', 'squeeze' ) );
+		}
+
+		$nonce = wp_create_nonce( 'squeeze-nonce' );
+
+		// Do not include the token value. The log only records that a refresh happened.
+		Logger::log( 'INFO', 'nonce_refresh', 'Security token refreshed' );
+
+		wp_send_json_success(
+			array(
+				'nonce' => $nonce,
+			)
+		);
 	}
 
 	public function get_attachment() {
@@ -1088,6 +1238,16 @@ class SqueezeHandlers extends SqueezeInit {
 						'live'    => $live_name,
 						'message' => $restored->get_error_message(),
 					);
+					Logger::log(
+						'ERROR',
+						'restore_path',
+						'Path restore failed: ' . $restored->get_error_message(),
+						array(
+							'bak'  => $bak_name,
+							'live' => $live_name,
+							'path' => $path,
+						)
+					);
 					continue;
 				}
 
@@ -1102,21 +1262,40 @@ class SqueezeHandlers extends SqueezeInit {
 						$restored['live']
 					),
 				);
+				Logger::log(
+					'INFO',
+					'restore_path',
+					sprintf( 'Restored %s → %s', $restored['bak'], $restored['live'] ),
+					array(
+						'bak'  => $restored['bak'],
+						'live' => $restored['live'],
+						'path' => $path,
+					)
+				);
 			}
 		}
 
 		if ( empty( $results ) ) {
+			Logger::log( 'WARN', 'restore_path', 'No backup (.bak) files found in selected directories' );
 			wp_send_json_error( '❌ ' . esc_html__( 'No backup (.bak) files were found in the selected directories', 'squeeze' ) );
 		}
+
+		$summary = array(
+			'restored' => count( array_filter( $results, static function ( $r ) { return ( $r['status'] ?? '' ) === 'restored'; } ) ),
+			'failed'   => count( array_filter( $results, static function ( $r ) { return ( $r['status'] ?? '' ) === 'failed'; } ) ),
+			'skipped'  => count( array_filter( $results, static function ( $r ) { return ( $r['status'] ?? '' ) === 'skipped'; } ) ),
+		);
+		Logger::log(
+			'INFO',
+			'restore_path',
+			'Path restore summary',
+			$summary
+		);
 
 		wp_send_json_success(
 			array(
 				'results' => $results,
-				'summary' => array(
-					'restored' => count( array_filter( $results, static function ( $r ) { return ( $r['status'] ?? '' ) === 'restored'; } ) ),
-					'failed'   => count( array_filter( $results, static function ( $r ) { return ( $r['status'] ?? '' ) === 'failed'; } ) ),
-					'skipped'  => count( array_filter( $results, static function ( $r ) { return ( $r['status'] ?? '' ) === 'skipped'; } ) ),
-				),
+				'summary' => $summary,
 			)
 		);
 	}
@@ -1357,6 +1536,16 @@ class SqueezeHandlers extends SqueezeInit {
 				}
 			}
 
+			Logger::log(
+				'INFO',
+				'bulk_action',
+				'Bulk restore',
+				array(
+					'action'   => $doaction,
+					'count'    => $restored_ids_count,
+					'selected' => count( $post_ids ),
+				)
+			);
 			$redirect_to = add_query_arg('squeeze_bulk_restored', $restored_ids_count, $redirect_to);
 		}
 
@@ -1364,6 +1553,15 @@ class SqueezeHandlers extends SqueezeInit {
 			foreach ($post_ids as $post_id) {
 				$redirect_to = add_query_arg('squeeze_bulk_compressed', count($post_ids), $redirect_to);
 			}
+			Logger::log(
+				'INFO',
+				'bulk_action',
+				'Bulk compress queued',
+				array(
+					'action' => $doaction,
+					'count'  => count( $post_ids ),
+				)
+			);
 		}
 
 		if ($doaction === 'squeeze_bulk_delete_backup') {
@@ -1379,6 +1577,16 @@ class SqueezeHandlers extends SqueezeInit {
 				}
 			}
 
+			Logger::log(
+				'INFO',
+				'bulk_action',
+				'Bulk delete backup',
+				array(
+					'action'   => $doaction,
+					'count'    => $deleted_ids_count,
+					'selected' => count( $post_ids ),
+				)
+			);
 			$redirect_to = add_query_arg('squeeze_bulk_deleted', $deleted_ids_count, $redirect_to);
 		}
 
@@ -1395,6 +1603,16 @@ class SqueezeHandlers extends SqueezeInit {
 				}
 			}
 
+			Logger::log(
+				'INFO',
+				'bulk_action',
+				'Bulk delete WebP',
+				array(
+					'action'   => $doaction,
+					'count'    => $deleted_ids_count,
+					'selected' => count( $post_ids ),
+				)
+			);
 			$redirect_to = add_query_arg('squeeze_bulk_webp_deleted', $deleted_ids_count, $redirect_to);
 		}
 
