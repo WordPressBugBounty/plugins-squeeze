@@ -5,7 +5,7 @@
  * Description: Browser-based image compression & WebP—no API keys or quotas. Works on any hosting; Premium adds Media Library comparison, Bulk from a page, Elementor, Gravity Forms uploads, and CDN URL mapping.
  * Author URI:  https://pluginarium.com
  * Author:      Bogdan Bendziukov
- * Version:     1.8.4
+ * Version:     1.8.4.1
  *
  * Text Domain: squeeze
  * Domain Path: /languages
@@ -25,7 +25,7 @@ class SqueezeInit {
     /**
      * Plugin version
      */
-    const VERSION = '1.8.4';
+    const VERSION = '1.8.4.1';
 
     /**
      * Freemius checkout base (no UTM). Use get_checkout_url() for placement-specific links.

@@ -2,9 +2,9 @@
 Contributors: barb0ss
 Tags: image compression, webp converter, image optimization, compress images, optimize images
 Requires at least: 6.0
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.8.4
+Stable tag: 1.8.4.1
 License: GPLv3
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -151,6 +151,10 @@ Optional anonymous usage telemetry is **off by default**. If you opt in (Setting
 15. iPhone HEIC → WebP on upload — 555 KB HEIC lands as 392 KB WebP (same dimensions).
 
 == Changelog ==
+= 1.8.4.1 =
+* Premium: Bulk Squeeze from a page finds Elementor Pro Gallery images (`data-thumbnail` and lightbox `href`)
+* Premium: also detect Media Carousel lazy `data-background` and Testimonial/Reviews Swiper lazy `data-src`
+
 = 1.8.4 =
 * Activity log (on by default): local compression/restore event file under `wp-content/uploads/squeeze-logs/` with size limit, Download/Clear on Settings → Squeeze — stays on your site, never sent automatically (see Privacy)
 
